@@ -243,6 +243,129 @@ jobs:
         if: always()
         run: kill "$(cat server.pid)" || true
 
+  rke2:
+    name: RKE2 provider smoke test
+    needs: server
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: selkies-cloud-linux-amd64
+      - name: Extract server
+        run: |
+          tar -xzf selkies-cloud-linux-amd64.tar.gz
+          chmod +x selkies-cloud-linux-amd64
+      - name: Install k3s and kubectl
+        run: |
+          curl -sfL https://get.k3s.io | sh -s - server \
+            --write-kubeconfig-mode=644 --disable=traefik --disable=servicelb
+          curl -fsSL -o /tmp/kubectl \
+            https://dl.k8s.io/release/v1.32.4/bin/linux/amd64/kubectl
+          sudo install -m755 /tmp/kubectl /usr/local/bin/kubectl
+          export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+          kubectl wait --for=condition=Ready node --all --timeout=180s
+          kubectl get nodes -o wide
+      - name: Import smoke desktop image
+        run: |
+          docker build -t selkies-cloud-smoke:latest -f - . <<'DOCKER'
+          FROM python:3.12-slim
+          RUN pip install --no-cache-dir aiohttp==3.10.11
+          COPY tests/smoke_desktop.py /smoke.py
+          RUN printf '#!/bin/sh\nexec python3 /smoke.py server\n' > /etc/container-entrypoint.sh && chmod +x /etc/container-entrypoint.sh
+          EXPOSE 8080
+          DOCKER
+          docker save selkies-cloud-smoke:latest -o /tmp/smoke-desktop.tar
+          sudo k3s ctr -n k8s.io images import /tmp/smoke-desktop.tar
+          sudo k3s ctr -n k8s.io images list | grep selkies-cloud-smoke
+      - name: Start control plane
+        env:
+          SC_DATA_DIR: ${{ github.workspace }}/rke2-data
+          SC_BIND: 127.0.0.1
+          SC_PORT: "18444"
+          SC_ADMIN_USER: admin
+          SC_ADMIN_PASSWORD: smoke-test-password
+          SC_PUBLIC_HOST: 127.0.0.1
+          SC_DEFAULT_PROVIDER: kubernetes
+          SC_KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+          SC_KUBE_NAMESPACE: selkies-smoke
+          RUST_LOG: selkies_cloud=info
+        run: |
+          nohup ./selkies-cloud-linux-amd64 >rke2-server.log 2>&1 &
+          echo $! > rke2-server.pid
+          for i in $(seq 1 60); do
+            if curl -fsSk -o /dev/null https://127.0.0.1:18444/api/health; then break; fi
+            sleep 1
+          done
+          curl -fsSk https://127.0.0.1:18444/api/health
+          curl -fsSk -X POST https://127.0.0.1:18444/api/auth/login \
+            -H 'Content-Type: application/json' \
+            -d '{"username":"admin","password":"smoke-test-password"}' \
+            -c rke2-cookies.txt | jq -e '.token and .user.is_admin == true'
+      - name: Create isolated RKE2 desktop
+        run: |
+          set -e
+          export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+          curl -fsSk -b rke2-cookies.txt -X PUT https://127.0.0.1:18444/api/admin/settings \
+            -H 'Content-Type: application/json' \
+            -d '{"kube_storage_class":"local-path"}' | jq -e '.ok == true'
+          TPL=$(curl -fsSk -b rke2-cookies.txt -X POST https://127.0.0.1:18444/api/admin/templates \
+            -H 'Content-Type: application/json' \
+            -d '{"name":"RKE2 Isolated","image":"selkies-cloud-smoke:latest","provider":"kubernetes","cpu":0.5,"memory_mb":512,"shm_mb":64,"storage_gb":1,"timezone":"UTC","locale":"en_US.UTF-8","framerate":30,"idle_timeout_min":5,"network_mode":"isolated"}' \
+            | jq -r '.id')
+          INST=$(curl -fsSk -b rke2-cookies.txt -X POST https://127.0.0.1:18444/api/instances \
+            -H 'Content-Type: application/json' \
+            -d "{\"template_id\":\"$TPL\",\"name\":\"rke2-isolated\"}")
+          IID=$(echo "$INST" | jq -r '.id')
+          echo "$INST" | jq -e '.status == "running"'
+          POD=$(echo "$INST" | jq -r '.container_name')
+          kubectl -n selkies-smoke get pod "$POD" -o wide
+          kubectl -n selkies-smoke get networkpolicy "$POD" -o yaml
+          URL=$(curl -fsSk -b rke2-cookies.txt -X POST "https://127.0.0.1:18444/api/instances/$IID/connect" | jq -r '.url')
+          echo "desktop url: $URL"
+          ok=0
+          for i in $(seq 1 30); do
+            if curl -fsSk -L -c rke2-desktop-cookies.txt "$URL" 2>/dev/null | grep -q smoke-desktop; then
+              ok=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ok" != "1" ]; then
+            echo "RKE2 desktop proxy did not work" >&2
+            kubectl -n selkies-smoke describe pod "$POD" || true
+            kubectl -n selkies-smoke logs "$POD" || true
+            exit 1
+          fi
+          PORT=$(echo "$URL" | sed -E 's#https://127.0.0.1:([0-9]+)/.*#\1#')
+          COOKIE=$(awk '$6=="sc_desktop"{print $7}' rke2-desktop-cookies.txt)
+          docker run --rm --network host -e "PORT=$PORT" -e "COOKIE=$COOKIE" \
+            selkies-cloud-smoke:latest python3 /smoke.py client
+          echo "checking DNS is allowed inside the isolated pod"
+          kubectl -n selkies-smoke exec "$POD" -- python3 -c \
+            'import socket; print(socket.gethostbyname("kubernetes.default.svc"))'
+          echo "checking direct egress is denied inside the isolated pod"
+          if kubectl -n selkies-smoke exec "$POD" -- python3 -c \
+            'import socket; socket.create_connection(("1.1.1.1", 443), 3)'; then
+            echo "isolated pod reached the internet" >&2
+            exit 1
+          fi
+          curl -fsSk -b rke2-cookies.txt -X POST "https://127.0.0.1:18444/api/instances/$IID/stop" | jq -e '.status == "stopped"'
+          curl -fsSk -b rke2-cookies.txt -X DELETE "https://127.0.0.1:18444/api/instances/$IID" | jq -e '.ok == true'
+          curl -fsSk -b rke2-cookies.txt -X DELETE "https://127.0.0.1:18444/api/admin/templates/$TPL" | jq -e '.ok == true'
+          if kubectl -n selkies-smoke get pod "$POD" >/dev/null 2>&1; then
+            echo "pod was not cleaned up" >&2
+            exit 1
+          fi
+          echo "RKE2 provider smoke test passed"
+      - name: RKE2 server log
+        if: always()
+        run: cat rke2-server.log || true
+      - name: Stop control plane
+        if: always()
+        run: kill "$(cat rke2-server.pid)" || true
+
   image:
     name: container image
     needs: server
