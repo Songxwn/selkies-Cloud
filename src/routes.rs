@@ -378,6 +378,15 @@ async fn admin_delete_template(
     AdminUser(admin): AdminUser,
     Path(id): Path<String>,
 ) -> AppResult<Json<Value>> {
+    let related: Vec<Instance> = state
+        .db
+        .list_instances(None)?
+        .into_iter()
+        .filter(|i| i.template_id == id)
+        .collect();
+    for inst in related {
+        instances::delete_instance(&state, &admin, &inst.id, "").await?;
+    }
     state.db.delete_template(&id)?;
     state.db.audit(&admin.username, "template.delete", &id, "", "");
     Ok(Json(json!({ "ok": true })))
@@ -425,6 +434,9 @@ async fn admin_update_user(
     if target.id == admin.id && !input.is_admin {
         return Err(AppError::BadRequest("不能移除自己的管理员权限".into()));
     }
+    if target.id == admin.id && !input.is_active {
+        return Err(AppError::BadRequest("不能禁用自己的账号".into()));
+    }
     state.db.update_local_user(&id, &input)?;
     state
         .db
@@ -443,6 +455,10 @@ async fn admin_delete_user(
 ) -> AppResult<Json<Value>> {
     if id == admin.id {
         return Err(AppError::BadRequest("不能删除自己的账号".into()));
+    }
+    let owned = state.db.list_instances(Some(&id))?;
+    for inst in owned {
+        instances::delete_instance(&state, &admin, &inst.id, "").await?;
     }
     state.db.delete_user(&id)?;
     state.db.audit(&admin.username, "user.delete", &id, "", "");

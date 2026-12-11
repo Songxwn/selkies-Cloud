@@ -90,6 +90,7 @@ pub async fn create_instance(
     match start_inner(state, &rec, &spec, true).await {
         Ok(_) => {}
         Err(e) => {
+            let _ = state.providers.remove(&rec).await;
             state
                 .db
                 .update_instance_status(&id, "error", Some(&e.to_string()))?;

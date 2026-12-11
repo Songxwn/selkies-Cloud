@@ -1,0 +1,183 @@
+# Selkies Cloud control plane for RKE2.
+# Replace the image, public host, storage class and admin password before applying.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: selkies-cloud
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: selkies-cloud-admin
+  namespace: selkies-cloud
+type: Opaque
+stringData:
+  password: change-me-please
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: selkies-cloud
+  namespace: selkies-cloud
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: selkies-cloud
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "create"]
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "pods/portforward", "pods/status"]
+    verbs: ["get", "list", "watch", "create", "delete", "patch"]
+  - apiGroups: [""]
+    resources: ["persistentvolumeclaims", "configmaps", "services"]
+    verbs: ["get", "list", "watch", "create", "delete", "update", "patch"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    verbs: ["get", "list", "watch", "create", "delete", "update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: selkies-cloud
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: selkies-cloud
+subjects:
+  - kind: ServiceAccount
+    name: selkies-cloud
+    namespace: selkies-cloud
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: selkies-cloud-kubeconfig
+  namespace: selkies-cloud
+data:
+  kubeconfig: |
+    apiVersion: v1
+    kind: Config
+    clusters:
+      - name: in-cluster
+        cluster:
+          certificate-authority: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+          server: https://kubernetes.default.svc
+    users:
+      - name: service-account
+        user:
+          tokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
+    contexts:
+      - name: in-cluster
+        context:
+          cluster: in-cluster
+          user: service-account
+          namespace: selkies-cloud
+    current-context: in-cluster
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: selkies-cloud-data
+  namespace: selkies-cloud
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi
+  # storageClassName: local-path
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: selkies-cloud
+  namespace: selkies-cloud
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: selkies-cloud
+  template:
+    metadata:
+      labels:
+        app: selkies-cloud
+    spec:
+      serviceAccountName: selkies-cloud
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      containers:
+        - name: selkies-cloud
+          image: ghcr.io/songxwn/selkies-cloud:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: SC_DATA_DIR
+              value: /data
+            - name: SC_BIND
+              value: 0.0.0.0
+            - name: SC_PORT
+              value: "8443"
+            - name: SC_PUBLIC_HOST
+              value: 10.0.0.10
+            - name: SC_DEFAULT_PROVIDER
+              value: kubernetes
+            - name: SC_KUBECONFIG
+              value: /etc/selkies/kubeconfig
+            - name: SC_KUBE_NAMESPACE
+              value: selkies-cloud
+            - name: SC_ADMIN_USER
+              value: admin
+            - name: SC_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: selkies-cloud-admin
+                  key: password
+            - name: RUST_LOG
+              value: selkies_cloud=info
+          ports:
+            - name: https
+              containerPort: 8443
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: kubeconfig
+              mountPath: /etc/selkies
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              scheme: HTTPS
+              path: /api/health
+              port: 8443
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: "2"
+              memory: 1Gi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: selkies-cloud-data
+        - name: kubeconfig
+          configMap:
+            name: selkies-cloud-kubeconfig
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: selkies-cloud
+  namespace: selkies-cloud
+spec:
+  selector:
+    app: selkies-cloud
+  ports:
+    - name: https
+      port: 8443
+      targetPort: 8443
+  type: ClusterIP

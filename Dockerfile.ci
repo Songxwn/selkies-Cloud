@@ -1,0 +1,32 @@
+# Runtime-only image built from binaries produced by the GitHub Actions server
+# jobs. This avoids compiling Rust twice under QEMU for the multi-arch image.
+# Used by .github/workflows/build.yml after downloading artifacts into ./dist.
+FROM debian:bookworm-slim
+
+ARG TARGETARCH
+ARG KUBECTL_VERSION=v1.32.4
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates curl docker.io tzdata \
+    && curl -fsSL -o /usr/local/bin/kubectl \
+        "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${TARGETARCH}/kubectl" \
+    && chmod 0755 /usr/local/bin/kubectl \
+    && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+COPY dist/selkies-cloud-linux-${TARGETARCH} /usr/local/bin/selkies-cloud
+RUN chmod 0755 /usr/local/bin/selkies-cloud
+
+ENV SC_DATA_DIR=/var/lib/selkies-cloud \
+    SC_PORT=8443 \
+    SC_BIND=0.0.0.0 \
+    RUST_LOG=selkies_cloud=info
+
+RUN mkdir -p /var/lib/selkies-cloud
+VOLUME ["/var/lib/selkies-cloud"]
+
+EXPOSE 8443 20000-40000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD curl -fsSk -o /dev/null "https://127.0.0.1:${SC_PORT}/api/health" || exit 1
+
+ENTRYPOINT ["/usr/local/bin/selkies-cloud"]

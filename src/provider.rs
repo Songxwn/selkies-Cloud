@@ -344,8 +344,6 @@ impl Providers {
             format!("{}m", spec.shm_mb),
             "--pids-limit".into(),
             "4096".into(),
-            "--security-opt".into(),
-            "no-new-privileges".into(),
             "--restart".into(),
             "no".into(),
             "--entrypoint".into(),
@@ -365,16 +363,6 @@ impl Providers {
                 "type=volume,source=sc-{}-home,target=/home/ubuntu",
                 rec.id
             ));
-        }
-
-        if let Some(wallpaper) = &spec.wallpaper_path {
-            if std::path::Path::new(wallpaper).is_file() {
-                args.push("--mount".into());
-                args.push(format!(
-                    "type=bind,source={},target=/opt/selkies-cloud/wallpaper.png,readonly",
-                    wallpaper
-                ));
-            }
         }
 
         if spec.gpu {
@@ -424,6 +412,27 @@ impl Providers {
             ));
         }
         let container_id = String::from_utf8_lossy(&output.stdout).trim().to_string();
+
+        if let Some(wallpaper) = &spec.wallpaper_path {
+            if std::path::Path::new(wallpaper).is_file() {
+                let copy = Command::new(self.docker_bin())
+                    .args([
+                        "cp",
+                        wallpaper,
+                        &format!("{container_id}:/tmp/selkies-cloud-wallpaper.png"),
+                    ])
+                    .output()
+                    .await;
+                match copy {
+                    Ok(out) if out.status.success() => {}
+                    Ok(out) => tracing::warn!(
+                        stderr = %String::from_utf8_lossy(&out.stderr),
+                        "could not copy wallpaper into desktop container"
+                    ),
+                    Err(e) => tracing::warn!(error = %e, "docker cp wallpaper failed"),
+                }
+            }
+        }
 
         let start = Command::new(self.docker_bin())
             .args(["start", &container_id])
@@ -633,7 +642,7 @@ impl Providers {
         self.k8s_ensure_namespace().await?;
         self.k8s_stop_forward(&rec.id).await;
 
-        let manifest = k8s_manifest(rec, spec, &self.namespace());
+        let manifest = k8s_manifest(rec, spec, &self.namespace(), &self.db.setting("kube_storage_class", ""));
         self.kubectl_apply(&manifest).await?;
 
         let wait = self
@@ -878,7 +887,11 @@ fn bootstrap_script(has_wallpaper: bool) -> String {
     );
     if has_wallpaper {
         script.push_str(
-            "if [ -f /opt/selkies-cloud/wallpaper.png ]; then\n\
+            "if [ -f /tmp/selkies-cloud-wallpaper.png ]; then\n\
+               mkdir -p /opt/selkies-cloud 2>/dev/null || true\n\
+               mv /tmp/selkies-cloud-wallpaper.png /opt/selkies-cloud/wallpaper.png 2>/dev/null || true\n\
+             fi\n\
+             if [ -f /opt/selkies-cloud/wallpaper.png ]; then\n\
                rm -f /usr/share/selkies/wallpaper 2>/dev/null || true\n\
                ln -s /opt/selkies-cloud/wallpaper.png /usr/share/selkies/wallpaper 2>/dev/null || true\n\
              fi\n",
@@ -888,7 +901,7 @@ fn bootstrap_script(has_wallpaper: bool) -> String {
     script
 }
 
-fn k8s_manifest(rec: &InstanceRecord, spec: &InstanceSpec, namespace: &str) -> String {
+fn k8s_manifest(rec: &InstanceRecord, spec: &InstanceSpec, namespace: &str, storage_class: &str) -> String {
     let script = bootstrap_script(spec.wallpaper_path.is_some());
     let mut env_yaml = String::new();
     for (k, v) in &spec.env {
@@ -969,9 +982,6 @@ fn k8s_manifest(rec: &InstanceRecord, spec: &InstanceSpec, namespace: &str) -> S
     doc.push_str(&env_yaml);
     doc.push_str("      resources:\n");
     doc.push_str(&resources);
-    doc.push_str(
-        "      securityContext:\n        allowPrivilegeEscalation: false\n        capabilities:\n          drop: [\"ALL\"]\n          add: [\"NET_BIND_SERVICE\"]\n",
-    );
     doc.push_str("      volumeMounts:\n");
     if mounts.is_empty() {
         doc.push_str("          []\n");
@@ -990,6 +1000,12 @@ fn k8s_manifest(rec: &InstanceRecord, spec: &InstanceSpec, namespace: &str) -> S
         ));
         doc.push_str("spec:\n  accessModes: [ReadWriteOnce]\n  resources:\n    requests:\n");
         doc.push_str(&format!("      storage: {}Gi\n", spec.storage_gb.max(1)));
+        if !storage_class.trim().is_empty() {
+            doc.push_str(&format!(
+                "  storageClassName: {}\n",
+                yaml_str(storage_class.trim())
+            ));
+        }
         doc.push_str("---\n");
     }
 
