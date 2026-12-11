@@ -70,7 +70,7 @@ Ports are emitted as TCP. If you need UDP or all ports, add an empty `ports` arr
 
 ## Docker vs RKE2 isolation
 
-Docker's bridge driver can provide **open** or **internal** (no egress) networks. It cannot express a reliable CIDR/port allowlist per container without extra tooling. Templates using `allowlist` are rejected for the Docker provider.
+Docker's bridge driver can provide **open** or **internal** (no egress) networks. For `internal`, Selkies Cloud attaches a tiny `alpine/socat` gateway to the internal network and a shared management bridge so the control plane can still reach TCP 8080; the desktop keeps no route out. It cannot express a reliable CIDR/port allowlist per container without extra tooling. Templates using `allowlist` are rejected for the Docker provider.
 
 For strict tenant isolation, use RKE2 and the NetworkPolicy modes.
 

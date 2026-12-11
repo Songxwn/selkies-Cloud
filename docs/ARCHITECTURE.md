@@ -63,6 +63,7 @@ Passwords are Argon2id. LDAP bind passwords are stored in the settings table (pr
 ### Docker
 
 - One Docker network per instance (`sc-<uuid>`), `--internal` when the template uses `isolated`.
+- For `isolated`, a small `alpine/socat` gateway is attached to the internal network and to a shared `sc-mgmt` bridge. The control plane reaches the gateway on `sc-mgmt`; the desktop itself has no route out. The gateway only forwards TCP 8080 to that one desktop.
 - Container name `sc-<12 hex>`, labels `io.selkies-cloud.*`.
 - CPU, memory, swap, `/dev/shm`, pids, GPU, optional storage quota.
 - A named volume `sc-<id>-home` for `/home/ubuntu` when persistence is on.

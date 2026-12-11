@@ -24,7 +24,7 @@
 | 自助开机/重启/关机 | 用户在前台操作自己的桌面 |
 | 空闲关机 | 基于 WebSocket 活跃连接数与最近活动时间，默认 30 分钟 |
 | 资源限制 | CPU / 内存 / shm / 存储（Docker `--storage-opt` 可选；RKE2 使用 requests/limits + PVC） |
-| 网络隔离 | Docker `--internal` 网络；RKE2 每实例 NetworkPolicy，默认拒绝入站/出站，仅放行 DNS 与可选 CIDR 白名单 |
+| 网络隔离 | Docker `internal` 网络 + `socat` 网关容器；RKE2 每实例 NetworkPolicy，默认拒绝入站/出站，仅放行 DNS 与可选 CIDR 白名单 |
 | 审计 | 登录、实例生命周期、模板/用户/设置变更、LDAP 同步 |
 | 客户端 | 原生窗口、服务器配置、登录、桌面列表、开机/重启/关机、内嵌桌面会话 |
 
@@ -115,6 +115,7 @@ RKE2 需要可用的默认 StorageClass 来创建 10-20 GiB 的 `/home/ubuntu` P
 | `SC_DEFAULT_PROVIDER` | `docker` | `docker` / `kubernetes` |
 | `SC_DOCKER_BIN` | `docker` | Docker CLI |
 | `SC_DOCKER_STORAGE_OPT` | `false` | 是否启用 `--storage-opt size=NG`（要求 overlay2 + XFS pquota） |
+| `proxy_sidecar_image`（后台设置） | `alpine/socat:latest` | Docker 隔离网络的转发网关镜像 |
 | `SC_KUBECTL_BIN` / `SC_KUBECONFIG` | `kubectl` / 空 | RKE2 访问方式 |
 | `SC_KUBE_NAMESPACE` | `selkies-cloud` | 实例 Pod 命名空间 |
 | `SC_PORT_START` / `SC_PORT_END` | `20000` / `40000` | 桌面代理端口范围 |
