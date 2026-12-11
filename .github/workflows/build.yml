@@ -174,6 +174,13 @@ jobs:
           done
           if [ "$ok" != "1" ]; then
             echo "isolated desktop proxy did not work" >&2
+            GW="sc-$(echo "$IID" | tr -d '-' | cut -c1-12)-gw"
+            docker ps -a --format '{{.Names}} {{.Status}}' || true
+            docker inspect -f '{{json .NetworkSettings.Networks}}' "$GW" 2>/dev/null || true
+            docker logs "$GW" 2>/dev/null | tail -30 || true
+            GWIP=$(docker inspect -f '{{(index .NetworkSettings.Networks "sc-mgmt").IPAddress}}' "$GW" 2>/dev/null || true)
+            echo "gateway ip: $GWIP"
+            if [ -n "$GWIP" ]; then curl -v -m 5 "http://$GWIP:8080/" 2>&1 | tail -20 || true; fi
             exit 1
           fi
           curl -fsSk -b cookies.txt -X POST "https://127.0.0.1:18443/api/instances/$IID/stop" | jq -e '.status == "stopped"'
