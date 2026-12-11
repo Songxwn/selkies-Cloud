@@ -1025,13 +1025,14 @@ fn bootstrap_script(has_wallpaper: bool) -> String {
     );
     if has_wallpaper {
         script.push_str(
-            "if [ -f /tmp/selkies-cloud-wallpaper.png ]; then\n\
-               mkdir -p /opt/selkies-cloud 2>/dev/null || true\n\
-               mv /tmp/selkies-cloud-wallpaper.png /opt/selkies-cloud/wallpaper.png 2>/dev/null || true\n\
-             fi\n\
-             if [ -f /opt/selkies-cloud/wallpaper.png ]; then\n\
+            "WALL=\"\"\n\
+             if [ -f /tmp/selkies-cloud-wallpaper.png ]; then WALL=/tmp/selkies-cloud-wallpaper.png; fi\n\
+             if [ -z \"$WALL\" ] && [ -f /opt/selkies-cloud/wallpaper.png ]; then WALL=/opt/selkies-cloud/wallpaper.png; fi\n\
+             if [ -n \"$WALL\" ]; then\n\
+               mkdir -p \"$HOME/.config/selkies-desktop\" 2>/dev/null || true\n\
+               cp \"$WALL\" \"$HOME/.config/selkies-desktop/wallpaper.png\" 2>/dev/null || true\n\
                rm -f /usr/share/selkies/wallpaper 2>/dev/null || true\n\
-               ln -s /opt/selkies-cloud/wallpaper.png /usr/share/selkies/wallpaper 2>/dev/null || true\n\
+               ln -s \"$HOME/.config/selkies-desktop/wallpaper.png\" /usr/share/selkies/wallpaper 2>/dev/null || true\n\
              fi\n",
         );
     }

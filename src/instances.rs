@@ -574,7 +574,7 @@ fn build_spec(
     if wallpaper_path.is_some() {
         env.insert(
             "SELKIES_DESKTOP_WALLPAPER".into(),
-            "/opt/selkies-cloud/wallpaper.png".into(),
+            "~/.config/selkies-desktop/wallpaper.png".into(),
         );
         env.insert("SELKIES_DESKTOP_WALLPAPER_MODE".into(), "fill".into());
     }

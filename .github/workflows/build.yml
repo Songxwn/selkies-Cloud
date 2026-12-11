@@ -261,10 +261,17 @@ jobs:
         run: |
           curl -sfL https://get.k3s.io | sh -s - server \
             --write-kubeconfig-mode=644 --disable=traefik --disable=servicelb
-          curl -fsSL -o /tmp/kubectl \
-            https://dl.k8s.io/release/v1.32.4/bin/linux/amd64/kubectl
-          sudo install -m755 /tmp/kubectl /usr/local/bin/kubectl
+          sudo tee /usr/local/bin/kubectl >/dev/null <<'KUBECTL'
+          #!/bin/sh
+          exec k3s kubectl "$@"
+          KUBECTL
+          sudo chmod 0755 /usr/local/bin/kubectl
+          hash -r
           export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+          for i in $(seq 1 90); do
+            if [ "$(kubectl get nodes --no-headers 2>/dev/null | wc -l)" -gt 0 ]; then break; fi
+            sleep 2
+          done
           kubectl wait --for=condition=Ready node --all --timeout=180s
           kubectl get nodes -o wide
       - name: Import smoke desktop image
