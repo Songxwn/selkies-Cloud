@@ -34,6 +34,7 @@ impl Config {
             .ok()
             .and_then(|h| h.into_string().ok())
             .unwrap_or_else(|| "localhost".to_string());
+        let public_host = std::env::var("SC_PUBLIC_HOST").unwrap_or_else(|_| "localhost".into());
         let tls_sans = std::env::var("SC_TLS_SANS")
             .unwrap_or_default()
             .split(',')
@@ -42,6 +43,7 @@ impl Config {
             .map(ToString::to_string)
             .chain(std::iter::once("localhost".to_string()))
             .chain(std::iter::once("127.0.0.1".to_string()))
+            .chain(std::iter::once(public_host.clone()))
             .chain(std::iter::once(hostname))
             .collect();
 
@@ -50,7 +52,7 @@ impl Config {
             bind: std::env::var("SC_BIND").unwrap_or_else(|_| "0.0.0.0".into()),
             port: env_u16("SC_PORT", 8443),
             http_port: env_u16("SC_HTTP_PORT", 0),
-            public_host: std::env::var("SC_PUBLIC_HOST").unwrap_or_else(|_| "localhost".into()),
+            public_host,
             admin_user: std::env::var("SC_ADMIN_USER").unwrap_or_else(|_| "admin".into()),
             admin_password: std::env::var("SC_ADMIN_PASSWORD").unwrap_or_else(|_| "admin".into()),
             jwt_secret_env: std::env::var("SC_JWT_SECRET").ok().filter(|s| !s.is_empty()),
