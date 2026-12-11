@@ -697,8 +697,8 @@ fn validate_template(state: &AppState, input: &TemplateInput) -> AppResult<()> {
     if input.resolution_w < 0 || input.resolution_h < 0 || input.resolution_w > 16384 || input.resolution_h > 16384 {
         return Err(AppError::BadRequest("分辨率无效".into()));
     }
-    if input.idle_timeout_min < 1 {
-        return Err(AppError::BadRequest("空闲关机时间至少 1 分钟".into()));
+    if input.idle_timeout_min < 0 {
+        return Err(AppError::BadRequest("空闲关机时间不能为负数（0 表示不自动关机）".into()));
     }
     if !["open", "isolated", "allowlist"].contains(&input.network_mode.as_str()) {
         return Err(AppError::BadRequest("网络模式无效".into()));

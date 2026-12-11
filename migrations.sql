@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS templates (
     framerate INTEGER NOT NULL DEFAULT 60,
     selkies_json TEXT NOT NULL DEFAULT '{}',
     env_json TEXT NOT NULL DEFAULT '{}',
-    idle_timeout_min INTEGER NOT NULL DEFAULT 30,
+    idle_timeout_min INTEGER NOT NULL DEFAULT 0,
     network_mode TEXT NOT NULL DEFAULT 'open',
     egress_json TEXT NOT NULL DEFAULT '[]',
     persist_home INTEGER NOT NULL DEFAULT 1,

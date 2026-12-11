@@ -277,7 +277,7 @@ async function renderDesktops(quiet=false){
       <div class="meta">
         <div>模板：<b>${esc(i.template_name)}</b> · 所有者：<b>${esc(i.owner_name)}</b></div>
         <div>资源：<b>${i.cpu} vCPU</b> / <b>${i.memory_mb} MB</b> ${i.gpu?' / <b>GPU</b>':''} · 提供程序：<b>${esc(PROVIDERS[i.provider]||i.provider)}</b></div>
-        <div>空闲关机：<b>${i.idle_timeout_min} 分钟</b> · 最近活动：${esc(fmtTime(i.last_active_at||i.started_at))}</div>
+        <div>空闲关机：<b>${i.idle_timeout_min>0?`${i.idle_timeout_min} 分钟`:'不自动关机'}</b> · 最近活动：${esc(fmtTime(i.last_active_at||i.started_at))}</div>
         ${i.error?`<div style="color:var(--danger)">${esc(i.error)}</div>`:''}
       </div>
       <div class="actions">
@@ -303,7 +303,7 @@ function renderCreate(){
     <div style="display:flex;gap:8px;margin-top:18px"><button class="btn primary" id="cBtn" onclick="createDesktop()">创建并开机</button><button class="btn" onclick="go('desktops')">取消</button></div>
   </div>`;
   const update=()=>{ const t=TEMPLATES.find(x=>x.id===$('#cTemplate').value); if(!t)return;
-    $('#cSummary').innerHTML=`镜像 <span class="mono">${esc(t.image)}</span><br>资源 ${t.cpu} vCPU / ${t.memory_mb} MB / ${t.storage_gb} GB 存储 / ${t.idle_timeout_min} 分钟空闲关机<br>网络模式 ${esc(t.network_mode)} · 时区 ${esc(t.timezone)} · 语言 ${esc(t.locale)}`;
+    $('#cSummary').innerHTML=`镜像 <span class="mono">${esc(t.image)}</span><br>资源 ${t.cpu} vCPU / ${t.memory_mb} MB / ${t.storage_gb} GB 存储 / ${t.idle_timeout_min>0?t.idle_timeout_min+' 分钟空闲关机':'不自动关机'}<br>网络模式 ${esc(t.network_mode)} · 时区 ${esc(t.timezone)} · 语言 ${esc(t.locale)}`;
   };
   $('#cTemplate').onchange=update; update();
 }
@@ -344,7 +344,7 @@ async function renderTemplates(){
   <div class="table-wrap"><table><thead><tr><th>名称</th><th>提供程序</th><th>资源</th><th>GPU</th><th>网络</th><th>空闲</th><th>操作</th></tr></thead><tbody>
   ${data.map(x=>{const t=x.template;return `<tr><td><b>${esc(t.name)}</b><div class="help">${esc(t.image)}</div></td>
     <td>${esc(PROVIDERS[t.provider]||t.provider)}</td><td>${t.cpu} vCPU / ${t.memory_mb} MB / ${t.storage_gb} GB</td>
-    <td>${t.gpu?'<span class="badge running">GPU</span>':'—'}</td><td>${esc(t.network_mode)}</td><td>${t.idle_timeout_min} 分钟</td>
+    <td>${t.gpu?'<span class="badge running">GPU</span>':'—'}</td><td>${esc(t.network_mode)}</td><td>${t.idle_timeout_min>0?t.idle_timeout_min+' 分钟':'不自动关机'}</td>
     <td><button class="btn small" onclick='editTemplate(${JSON.stringify(t).replace(/'/g,"&#39;")})'>编辑</button>
         <button class="btn small danger" onclick="deleteTemplate('${t.id}')">删除</button></td></tr>`}).join('')}
   </tbody></table></div>`;
@@ -361,7 +361,7 @@ function templateForm(t={}){
     <div class="field"><label>内存 (MB)</label><input id="tMemory" type="number" value="${v('memory_mb',4096)}"></div>
     <div class="field"><label>/dev/shm (MB)</label><input id="tShm" type="number" value="${v('shm_mb',2048)}"></div>
     <div class="field"><label>存储 (GB)</label><input id="tStorage" type="number" value="${v('storage_gb',20)}"></div>
-    <div class="field"><label>空闲关机 (分钟)</label><input id="tIdle" type="number" value="${v('idle_timeout_min',30)}"></div>
+    <div class="field"><label>空闲关机 (分钟，0=不自动关机)</label><input id="tIdle" type="number" min="0" value="${v('idle_timeout_min',0)}"></div>
     <div class="field"><label>帧率</label><input id="tFps" type="number" value="${v('framerate',60)}"></div>
   </div>
   <div class="row3">
@@ -478,7 +478,7 @@ async function renderSettings(){
     <div class="field"><label>站点名称</label><input id="sSite" value="${val('site_name')}"></div>
     <div class="field"><label>对外访问主机名 / IP</label><input id="sPublic" value="${val('public_host')}"></div>
     <div class="field"><label>默认提供程序</label><select id="sProvider"><option value="docker" ${s.default_provider==='docker'?'selected':''}>Docker CE</option><option value="kubernetes" ${s.default_provider==='kubernetes'?'selected':''}>RKE2 / Kubernetes</option></select></div>
-    <div class="field"><label>默认空闲关机（分钟）</label><input id="sIdle" type="number" value="${val('idle_timeout_min')}"></div>
+    <div class="field"><label>默认空闲关机（分钟，0=不自动关机）</label><input id="sIdle" type="number" min="0" value="${val('idle_timeout_min')}"></div>
   </div></div>
   <div class="panel"><h3>Docker</h3><div class="row">
     <div class="field"><label>docker 可执行文件</label><input id="sDockerBin" value="${val('docker_bin')}"></div>

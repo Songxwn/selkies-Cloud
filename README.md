@@ -33,7 +33,7 @@ GitHub Actions 每次提交都会执行：
 | 批量创建 | 模板 + 一键创建，可指定显示名与所有者 |
 | GPU | Docker：`--gpus all` 或 `/dev/dri`；RKE2：`nvidia.com/gpu` + `runtimeClassName: nvidia` |
 | 自助开机/重启/关机 | 用户在前台操作自己的桌面 |
-| 空闲关机 | 基于 WebSocket 活跃连接数与最近活动时间，默认 30 分钟 |
+| 空闲关机 | 基于 WebSocket 活跃连接数与最近活动时间；默认关闭（0=不自动关机），可在模板或全局设置中启用 |
 | 资源限制 | CPU / 内存 / shm / 存储（Docker `--storage-opt` 可选；RKE2 使用 requests/limits + PVC） |
 | 网络隔离 | Docker `internal` 网络 + `socat` 网关容器；RKE2 每实例 NetworkPolicy，默认拒绝入站/出站，仅放行 DNS 与可选 CIDR 白名单 |
 | 审计 | 登录、实例生命周期、模板/用户/设置变更、LDAP 同步 |

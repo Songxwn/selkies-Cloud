@@ -40,12 +40,11 @@ Cookie names are shared across ports on the same host, but every token is bound 
 
 ### WebSocket activity and idle shutdown
 
-The proxy increments an in-memory counter when a Selkies WebSocket connects and decrements it on close. The reaper only stops an instance when:
+The proxy increments an in-memory counter when a Selkies WebSocket connects and decrements it on close. Idle shutdown is **disabled by default** (`idle_timeout_min = 0`). When enabled, the reaper only stops an instance when:
 
+- the effective timeout is greater than 0,
 - the active WebSocket count is 0, and
 - `last_active_at` (updated on start, connect, and disconnect) is older than the instance timeout.
-
-This avoids stopping a session just because the mouse is idle.
 
 ## Data
 

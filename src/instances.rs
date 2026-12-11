@@ -389,8 +389,11 @@ pub async fn reap_idle(state: &AppState) {
     for inst in instances {
         let timeout = state
             .db
-            .setting_i64("idle_timeout_min", 30)
+            .setting_i64("idle_timeout_min", 0)
             .max(inst.idle_timeout_min);
+        if timeout <= 0 {
+            continue;
+        }
         let active = state.activity.active(&inst.id).await;
         if active > 0 {
             continue;

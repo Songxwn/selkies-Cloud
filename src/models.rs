@@ -129,7 +129,7 @@ fn default_framerate() -> i64 {
     60
 }
 fn default_idle() -> i64 {
-    30
+    0
 }
 fn default_network() -> String {
     "open".into()

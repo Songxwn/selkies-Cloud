@@ -34,16 +34,19 @@ impl Config {
             .ok()
             .and_then(|h| h.into_string().ok())
             .unwrap_or_else(|| "localhost".to_string());
-        let public_host = std::env::var("SC_PUBLIC_HOST").unwrap_or_else(|_| "localhost".into());
+        let public_host = normalize_san(
+            &std::env::var("SC_PUBLIC_HOST").unwrap_or_else(|_| "localhost".into()),
+        )
+        .unwrap_or_else(|| "localhost".into());
         let tls_sans = std::env::var("SC_TLS_SANS")
             .unwrap_or_default()
             .split(',')
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .map(ToString::to_string)
+            .filter_map(normalize_san)
             .chain(std::iter::once("localhost".to_string()))
             .chain(std::iter::once("127.0.0.1".to_string()))
-            .chain(std::iter::once(public_host.clone()))
+            .chain(normalize_san(&public_host))
             .chain(std::iter::once(hostname))
             .collect();
 
@@ -106,4 +109,30 @@ fn env_bool(key: &str, default: bool) -> bool {
         .ok()
         .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
         .unwrap_or(default)
+}
+
+fn normalize_san(raw: &str) -> Option<String> {
+    let value = raw
+        .trim()
+        .trim_start_matches("https://")
+        .trim_start_matches("http://")
+        .trim_end_matches('/');
+    let host = value.split('/').next().unwrap_or(value).trim();
+    if host.is_empty() {
+        return None;
+    }
+    let host = if let Some(inner) = host.strip_prefix('[') {
+        inner.split(']').next().unwrap_or(inner)
+    } else {
+        host
+    };
+    // A SAN is a host name or IP, never host:port.
+    if host.matches(':').count() == 1 {
+        if let Some((name, port)) = host.rsplit_once(':') {
+            if port.parse::<u16>().is_ok() {
+                return Some(name.to_string());
+            }
+        }
+    }
+    Some(host.to_string())
 }

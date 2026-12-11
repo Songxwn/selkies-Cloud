@@ -79,7 +79,18 @@ async fn main() -> anyhow::Result<()> {
         started_at: chrono::Utc::now(),
     };
 
-    instances::recover_running(&state).await;
+    let recovery_state = state.clone();
+    tokio::spawn(async move {
+        if tokio::time::timeout(
+            Duration::from_secs(120),
+            instances::recover_running(&recovery_state),
+        )
+        .await
+        .is_err()
+        {
+            tracing::warn!("instance recovery timed out; control plane remains available");
+        }
+    });
     spawn_reaper(state.clone());
     spawn_ldap_sync(state.clone());
 
@@ -129,6 +140,7 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
+    tracing::info!(addr = %addr, "control plane TLS listener starting");
     axum_server::bind_rustls(addr, tls_config)
         .handle(handle)
         .serve(app.into_make_service())
@@ -217,7 +229,7 @@ fn seed_settings(cfg: &Config, db: &Db) -> anyhow::Result<()> {
         ),
         ("kube_namespace", cfg.kube_namespace.clone()),
         ("kube_storage_class", String::new()),
-        ("idle_timeout_min", "30".to_string()),
+        ("idle_timeout_min", "0".to_string()),
         ("ldap_enabled", "false".to_string()),
         ("ldap_url", "ldap://127.0.0.1:389".to_string()),
         ("ldap_starttls", "false".to_string()),
@@ -270,7 +282,7 @@ fn seed_templates(cfg: &Config, db: &Db) -> anyhow::Result<()> {
         framerate: 60,
         selkies_json: "{\"SELKIES_ENCODER\":\"h264enc\"}".into(),
         env_json: "{}".into(),
-        idle_timeout_min: 30,
+        idle_timeout_min: 0,
         network_mode: "open".into(),
         egress_json: "[]".into(),
         persist_home: true,
