@@ -203,6 +203,10 @@ fn seed_settings(cfg: &Config, db: &Db) -> anyhow::Result<()> {
             "docker_storage_opt",
             cfg.docker_storage_opt.to_string(),
         ),
+        (
+            "proxy_sidecar_image",
+            "alpine/socat:latest".to_string(),
+        ),
         ("kubectl_bin", cfg.kubectl_bin.clone()),
         (
             "kubeconfig",

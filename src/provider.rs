@@ -165,7 +165,7 @@ impl Providers {
     ) -> anyhow::Result<RuntimeInfo> {
         match spec.provider.as_str() {
             "kubernetes" | "rke2" => self.k8s_resume_or_create(rec, spec, host_port, upstream_port).await,
-            _ => self.docker_start(rec, host_port).await,
+            _ => self.docker_start(rec, spec, host_port).await,
         }
     }
 
@@ -178,7 +178,7 @@ impl Providers {
     ) -> anyhow::Result<RuntimeInfo> {
         match spec.provider.as_str() {
             "kubernetes" | "rke2" => self.k8s_resume_or_create(rec, spec, host_port, upstream_port).await,
-            _ => self.docker_resume(rec, host_port).await,
+            _ => self.docker_resume(rec, spec, host_port).await,
         }
     }
 
@@ -194,7 +194,7 @@ impl Providers {
                 self.k8s_stop(rec).await?;
                 self.k8s_create(rec, spec, host_port, upstream_port).await
             }
-            _ => self.docker_restart(rec, host_port).await,
+            _ => self.docker_restart(rec, spec, host_port).await,
         }
     }
 
@@ -304,6 +304,9 @@ impl Providers {
             ));
         }
         self.docker_ensure_network(&network, internal).await?;
+        if internal {
+            self.docker_ensure_network("sc-mgmt", false).await?;
+        }
 
         let existing = Command::new(self.docker_bin())
             .args(["rm", "-f", &rec.container_name])
@@ -370,19 +373,13 @@ impl Providers {
                 args.push("--gpus".into());
                 args.push("all".into());
             } else {
-                if std::path::Path::new("/dev/dri").exists() {
-                    args.push("--device".into());
-                    args.push("/dev/dri".into());
-                    #[cfg(unix)]
-                    if let Ok(meta) = std::fs::metadata("/dev/dri/renderD128") {
-                        use std::os::unix::fs::MetadataExt;
-                        args.push("--group-add".into());
-                        args.push(meta.gid().to_string());
-                    }
-                } else {
-                    return Err(anyhow!(
-                        "GPU requested but /dev/dri is not available on the server host"
-                    ));
+                args.push("--device".into());
+                args.push("/dev/dri".into());
+                #[cfg(unix)]
+                if let Ok(meta) = std::fs::metadata("/dev/dri/renderD128") {
+                    use std::os::unix::fs::MetadataExt;
+                    args.push("--group-add".into());
+                    args.push(meta.gid().to_string());
                 }
             }
         }
@@ -446,7 +443,13 @@ impl Providers {
             ));
         }
 
-        let upstream = self.docker_wait_ip(&container_id).await?;
+        let desktop_ip = self.docker_wait_ip(&container_id).await?;
+        let upstream = if internal {
+            self.docker_start_gateway(rec, &desktop_ip).await?
+        } else {
+            self.docker_remove_gateway(rec).await;
+            format!("{desktop_ip}:8080")
+        };
         Ok(RuntimeInfo {
             container_id: Some(container_id),
             upstream,
@@ -458,6 +461,7 @@ impl Providers {
     async fn docker_start(
         &self,
         rec: &InstanceRecord,
+        spec: &InstanceSpec,
         host_port: u16,
     ) -> anyhow::Result<RuntimeInfo> {
         let id = rec.container_id.clone().unwrap_or(rec.container_name.clone());
@@ -481,7 +485,8 @@ impl Providers {
                 String::from_utf8_lossy(&start.stderr).trim()
             ));
         }
-        let upstream = self.docker_wait_ip(&id).await?;
+        let ip = self.docker_wait_ip(&id).await?;
+        let upstream = self.docker_upstream(rec, spec, &ip).await?;
         Ok(RuntimeInfo {
             container_id: Some(id),
             upstream,
@@ -493,9 +498,11 @@ impl Providers {
     async fn docker_restart(
         &self,
         rec: &InstanceRecord,
+        spec: &InstanceSpec,
         host_port: u16,
     ) -> anyhow::Result<RuntimeInfo> {
         let id = rec.container_id.clone().unwrap_or(rec.container_name.clone());
+        self.docker_remove_gateway(rec).await;
         let out = Command::new(self.docker_bin())
             .args(["restart", "-t", "15", &id])
             .output()
@@ -506,7 +513,8 @@ impl Providers {
                 String::from_utf8_lossy(&out.stderr).trim()
             ));
         }
-        let upstream = self.docker_wait_ip(&id).await?;
+        let ip = self.docker_wait_ip(&id).await?;
+        let upstream = self.docker_upstream(rec, spec, &ip).await?;
         Ok(RuntimeInfo {
             container_id: Some(id),
             upstream,
@@ -518,6 +526,7 @@ impl Providers {
     async fn docker_resume(
         &self,
         rec: &InstanceRecord,
+        spec: &InstanceSpec,
         host_port: u16,
     ) -> anyhow::Result<RuntimeInfo> {
         let id = rec.container_id.clone().unwrap_or(rec.container_name.clone());
@@ -541,7 +550,8 @@ impl Providers {
                 ));
             }
         }
-        let upstream = self.docker_wait_ip(&id).await?;
+        let ip = self.docker_wait_ip(&id).await?;
+        let upstream = self.docker_upstream(rec, spec, &ip).await?;
         Ok(RuntimeInfo {
             container_id: Some(id),
             upstream,
@@ -550,7 +560,105 @@ impl Providers {
         })
     }
 
+    async fn docker_upstream(
+        &self,
+        rec: &InstanceRecord,
+        spec: &InstanceSpec,
+        desktop_ip: &str,
+    ) -> anyhow::Result<String> {
+        if spec.network_mode == "isolated" {
+            self.docker_start_gateway(rec, desktop_ip).await
+        } else {
+            self.docker_remove_gateway(rec).await;
+            Ok(format!("{desktop_ip}:8080"))
+        }
+    }
+
+    async fn docker_start_gateway(
+        &self,
+        rec: &InstanceRecord,
+        desktop_ip: &str,
+    ) -> anyhow::Result<String> {
+        self.docker_ensure_network("sc-mgmt", false).await?;
+        let name = format!("{}-gw", rec.container_name);
+        let isolated = format!("sc-{}", rec.id);
+        self.docker_remove_gateway(rec).await;
+        let image = self
+            .db
+            .setting("proxy_sidecar_image", "alpine/socat:latest");
+        let target = format!("TCP:{desktop_ip}:8080");
+        let out = Command::new(self.docker_bin())
+            .args([
+                "create",
+                "--name",
+                &name,
+                "--label",
+                "io.selkies-cloud.managed=true",
+                "--label",
+                &format!("io.selkies-cloud.gateway={}", rec.id),
+                "--network",
+                "sc-mgmt",
+                "--restart",
+                "no",
+                "--cpus",
+                "0.10",
+                "--memory",
+                "64m",
+                "--pids-limit",
+                "64",
+                "--security-opt",
+                "no-new-privileges",
+                "--entrypoint",
+                "/usr/bin/socat",
+                &image,
+                "TCP-LISTEN:8080,fork,reuseaddr",
+                &target,
+            ])
+            .output()
+            .await
+            .context("creating isolated-network gateway container")?;
+        if !out.status.success() {
+            return Err(anyhow!(
+                "isolated gateway create failed: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+        let connect = Command::new(self.docker_bin())
+            .args(["network", "connect", &isolated, &name])
+            .output()
+            .await?;
+        if !connect.status.success() {
+            self.docker_remove_gateway(rec).await;
+            return Err(anyhow!(
+                "could not attach gateway to isolated network: {}",
+                String::from_utf8_lossy(&connect.stderr).trim()
+            ));
+        }
+        let start = Command::new(self.docker_bin())
+            .args(["start", &name])
+            .output()
+            .await?;
+        if !start.status.success() {
+            self.docker_remove_gateway(rec).await;
+            return Err(anyhow!(
+                "isolated gateway start failed: {}",
+                String::from_utf8_lossy(&start.stderr).trim()
+            ));
+        }
+        let ip = self.docker_wait_ip_on(&name, "sc-mgmt").await?;
+        Ok(format!("{ip}:8080"))
+    }
+
+    async fn docker_remove_gateway(&self, rec: &InstanceRecord) {
+        let name = format!("{}-gw", rec.container_name);
+        let _ = Command::new(self.docker_bin())
+            .args(["rm", "-f", &name])
+            .output()
+            .await;
+    }
+
     async fn docker_stop(&self, rec: &InstanceRecord) -> anyhow::Result<()> {
+        self.docker_remove_gateway(rec).await;
         let id = rec.container_id.clone().unwrap_or(rec.container_name.clone());
         let out = Command::new(self.docker_bin())
             .args(["stop", "-t", "15", &id])
@@ -566,6 +674,7 @@ impl Providers {
     }
 
     async fn docker_remove(&self, rec: &InstanceRecord) -> anyhow::Result<()> {
+        self.docker_remove_gateway(rec).await;
         let id = rec.container_id.clone().unwrap_or(rec.container_name.clone());
         let _ = Command::new(self.docker_bin())
             .args(["rm", "-f", &id])
@@ -621,11 +730,32 @@ impl Providers {
                 .await?;
             let ip = String::from_utf8_lossy(&out.stdout).trim().to_string();
             if !ip.is_empty() {
-                return Ok(format!("{ip}:8080"));
+                return Ok(ip);
             }
             tokio::time::sleep(std::time::Duration::from_millis(250)).await;
         }
         Err(anyhow!("container did not receive an IP address"))
+    }
+
+    async fn docker_wait_ip_on(&self, container_id: &str, network: &str) -> anyhow::Result<String> {
+        let template = format!(
+            "{{{{(index .NetworkSettings.Networks \"{}\").IPAddress}}}}",
+            network
+        );
+        for _ in 0..40 {
+            let out = Command::new(self.docker_bin())
+                .args(["inspect", "-f", &template, container_id])
+                .output()
+                .await?;
+            let ip = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if !ip.is_empty() && ip != "<no value>" {
+                return Ok(ip);
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        }
+        Err(anyhow!(
+            "container did not receive an IP address on network {network}"
+        ))
     }
 
     // ------------------------------------------------------------------

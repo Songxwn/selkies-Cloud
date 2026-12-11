@@ -527,6 +527,7 @@ async fn admin_update_settings(
         "default_provider",
         "docker_bin",
         "docker_storage_opt",
+        "proxy_sidecar_image",
         "kubectl_bin",
         "kubeconfig",
         "kube_namespace",

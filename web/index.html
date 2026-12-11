@@ -483,6 +483,7 @@ async function renderSettings(){
   <div class="panel"><h3>Docker</h3><div class="row">
     <div class="field"><label>docker 可执行文件</label><input id="sDockerBin" value="${val('docker_bin')}"></div>
     <div class="field"><label>桌面基础用户名</label><input id="sBasicUser" value="${val('desktop_basic_user')}"></div>
+    <div class="field"><label>隔离网络转发镜像</label><input id="sSidecarImage" value="${val('proxy_sidecar_image')}" placeholder="alpine/socat:latest"></div>
     <div class="checkline"><input type="checkbox" id="sStorageOpt" ${chk('docker_storage_opt')}> 启用 --storage-opt 磁盘配额（需要 overlay2 + XFS pquota）</div>
   </div></div>
   <div class="panel"><h3>RKE2 / Kubernetes</h3><div class="row">
@@ -517,7 +518,7 @@ async function saveSettings(){
   const payload={
     site_name:$('#sSite').value, public_host:$('#sPublic').value, default_provider:$('#sProvider').value,
     idle_timeout_min:$('#sIdle').value, docker_bin:$('#sDockerBin').value, desktop_basic_user:$('#sBasicUser').value,
-    docker_storage_opt:$('#sStorageOpt').checked, kubectl_bin:$('#sKubectl').value, kubeconfig:$('#sKubeconfig').value,
+    proxy_sidecar_image:$('#sSidecarImage').value, docker_storage_opt:$('#sStorageOpt').checked, kubectl_bin:$('#sKubectl').value, kubeconfig:$('#sKubeconfig').value,
     kube_namespace:$('#sNamespace').value, kube_storage_class:$('#sStorageClass').value,
     ldap_enabled:$('#sLdap').checked, ldap_url:$('#sLdapUrl').value, ldap_base_dn:$('#sLdapBase').value,
     ldap_bind_dn:$('#sLdapBind').value, ldap_bind_password:$('#sLdapPass').value, ldap_user_filter:$('#sLdapUserFilter').value,
