@@ -112,15 +112,21 @@ jobs:
           RUN printf '#!/bin/sh\nexec python3 /smoke.py server\n' > /etc/container-entrypoint.sh && chmod +x /etc/container-entrypoint.sh
           EXPOSE 8080
           DOCKER
+          echo 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z4XcAAAAASUVORK5CYII=' | base64 -d > wallpaper.png
+          WALL=$(curl -fsSk -b cookies.txt -X POST "https://127.0.0.1:18443/api/admin/wallpapers?name=smoke.png" \
+            --data-binary @wallpaper.png | jq -r '.name')
+          test -n "$WALL"
           TPL=$(curl -fsSk -b cookies.txt -X POST https://127.0.0.1:18443/api/admin/templates \
             -H 'Content-Type: application/json' \
-            -d '{"name":"Smoke Desktop","image":"selkies-cloud-smoke:latest","provider":"docker","cpu":0.5,"memory_mb":512,"shm_mb":64,"storage_gb":1,"timezone":"UTC","locale":"en_US.UTF-8","framerate":30,"idle_timeout_min":5,"network_mode":"open"}' \
+            -d "{\"name\":\"Smoke Desktop\",\"image\":\"selkies-cloud-smoke:latest\",\"provider\":\"docker\",\"cpu\":0.5,\"memory_mb\":512,\"shm_mb\":64,\"storage_gb\":1,\"timezone\":\"UTC\",\"locale\":\"en_US.UTF-8\",\"framerate\":30,\"idle_timeout_min\":5,\"network_mode\":\"open\",\"wallpaper\":\"$WALL\"}" \
             | jq -r '.id')
           INST=$(curl -fsSk -b cookies.txt -X POST https://127.0.0.1:18443/api/instances \
             -H 'Content-Type: application/json' \
             -d "{\"template_id\":\"$TPL\",\"name\":\"smoke-desktop\"}")
           IID=$(echo "$INST" | jq -r '.id')
           echo "$INST" | jq -e '.status == "running"'
+          docker exec "sc-$(echo "$IID" | tr -d '-' | cut -c1-12)" \
+            sh -c 'test -f "$HOME/.config/selkies-desktop/wallpaper.png"'
           curl -fsSk -b cookies.txt -X POST "https://127.0.0.1:18443/api/instances/$IID/connect" -o connect.json
           URL=$(jq -r '.url' connect.json)
           echo "desktop url: $URL"
