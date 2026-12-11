@@ -5,8 +5,8 @@ use crate::state::ActivityTracker;
 use axum::body::Body;
 use axum::extract::ws::{Message as AxMessage, WebSocket, WebSocketUpgrade};
 use axum::extract::State;
-use axum::http::{header, HeaderMap, Request, Response, StatusCode};
-use axum::response::IntoResponse;
+use axum::http::{header, HeaderMap, Request, StatusCode};
+use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use axum::Router;
 use base64::Engine;
@@ -291,7 +291,7 @@ async fn proxy_websocket(
 
 fn ax_to_tungstenite(msg: AxMessage) -> Option<TMessage> {
     match msg {
-        AxMessage::Text(text) => Some(TMessage::Text(text)),
+        AxMessage::Text(text) => Some(TMessage::Text(text.to_string().into())),
         AxMessage::Binary(data) => Some(TMessage::Binary(data)),
         AxMessage::Ping(data) => Some(TMessage::Ping(data)),
         AxMessage::Pong(data) => Some(TMessage::Pong(data)),
@@ -300,7 +300,7 @@ fn ax_to_tungstenite(msg: AxMessage) -> Option<TMessage> {
                 code: tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode::from(
                     f.code,
                 ),
-                reason: f.reason,
+                reason: f.reason.to_string().into(),
             }
         }))),
     }
@@ -308,14 +308,14 @@ fn ax_to_tungstenite(msg: AxMessage) -> Option<TMessage> {
 
 fn tungstenite_to_ax(msg: TMessage) -> Option<AxMessage> {
     match msg {
-        TMessage::Text(text) => Some(AxMessage::Text(text)),
+        TMessage::Text(text) => Some(AxMessage::Text(text.to_string().into())),
         TMessage::Binary(data) => Some(AxMessage::Binary(data)),
         TMessage::Ping(data) => Some(AxMessage::Ping(data)),
         TMessage::Pong(data) => Some(AxMessage::Pong(data)),
         TMessage::Close(frame) => Some(AxMessage::Close(frame.map(|f| {
             axum::extract::ws::CloseFrame {
                 code: u16::from(f.code),
-                reason: f.reason,
+                reason: f.reason.to_string().into(),
             }
         }))),
         TMessage::Frame(_) => None,
@@ -325,7 +325,6 @@ fn tungstenite_to_ax(msg: TMessage) -> Option<AxMessage> {
 fn sanitize_request_headers(headers: &mut HeaderMap) {
     for name in [
         header::CONNECTION,
-        header::KEEP_ALIVE,
         header::PROXY_AUTHENTICATE,
         header::PROXY_AUTHORIZATION,
         header::TE,
@@ -340,7 +339,6 @@ fn sanitize_request_headers(headers: &mut HeaderMap) {
 fn sanitize_response_headers(headers: &mut HeaderMap) {
     for name in [
         header::CONNECTION,
-        header::KEEP_ALIVE,
         header::PROXY_AUTHENTICATE,
         header::PROXY_AUTHORIZATION,
         header::TE,

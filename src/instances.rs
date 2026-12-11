@@ -456,7 +456,7 @@ pub fn get_instance_for(state: &AppState, id: &str) -> anyhow::Result<Option<Ins
             inst.connect_url = Some(format!("https://{host}:{port}/"));
         }
     }
-    Ok(inst)
+    Ok(Some(inst))
 }
 
 fn public_host(state: &AppState) -> String {

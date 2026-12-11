@@ -341,8 +341,7 @@ async fn groups_for_entry(
         let (entries, _) = ldap
             .search(&cfg.base_dn, Scope::Subtree, &filter, vec!["cn"])
             .await?
-            .success()
-            .unwrap_or_default();
+            .success()?;
         for raw in entries {
             let e = SearchEntry::construct(raw);
             if let Some(cn) = attr(&e, "cn") {

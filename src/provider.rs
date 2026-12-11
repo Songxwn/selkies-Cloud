@@ -1024,11 +1024,11 @@ fn network_policy(rec: &InstanceRecord, spec: &InstanceSpec, namespace: &str) ->
     match spec.network_mode.as_str() {
         "isolated" => {
             doc.push_str("  egress:\n");
-            doc.push_str(dns_egress());
+            doc.push_str(&dns_egress());
         }
         "allowlist" => {
             doc.push_str("  egress:\n");
-            doc.push_str(dns_egress());
+            doc.push_str(&dns_egress());
             for rule in &spec.egress {
                 if rule.cidr.trim().is_empty() {
                     continue;
