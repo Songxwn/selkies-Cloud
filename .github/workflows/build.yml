@@ -106,7 +106,9 @@ jobs:
           set -e
           docker build -t selkies-cloud-smoke:latest -f - . <<'DOCKER'
           FROM python:3.12-slim
-          RUN printf '#!/bin/sh\ncd /tmp\necho "<html><body>smoke-desktop</body></html>" > index.html\nexec python3 -m http.server 8080\n' > /etc/container-entrypoint.sh && chmod +x /etc/container-entrypoint.sh
+          RUN pip install --no-cache-dir aiohttp==3.10.11
+          COPY tests/smoke_desktop.py /smoke.py
+          RUN printf '#!/bin/sh\nexec python3 /smoke.py server\n' > /etc/container-entrypoint.sh && chmod +x /etc/container-entrypoint.sh
           EXPOSE 8080
           DOCKER
           TPL=$(curl -fsSk -b cookies.txt -X POST https://127.0.0.1:18443/api/admin/templates \
@@ -134,6 +136,12 @@ jobs:
             docker logs "sc-$(echo "$IID" | tr -d '-' | cut -c1-12)" 2>/dev/null | tail -30 || true
             exit 1
           fi
+          PORT=$(echo "$URL" | sed -E 's#https://127.0.0.1:([0-9]+)/.*#\1#')
+          COOKIE=$(awk '$6=="sc_desktop"{print $7}' desktop-cookies.txt)
+          test -n "$PORT"
+          test -n "$COOKIE"
+          docker run --rm --network host -e "PORT=$PORT" -e "COOKIE=$COOKIE" \
+            selkies-cloud-smoke:latest python3 /smoke.py client
           curl -fsSk -b cookies.txt -X POST "https://127.0.0.1:18443/api/instances/$IID/stop" | jq -e '.status == "stopped"'
           curl -fsSk -b cookies.txt -X DELETE "https://127.0.0.1:18443/api/instances/$IID" | jq -e '.ok == true'
           curl -fsSk -b cookies.txt -X DELETE "https://127.0.0.1:18443/api/admin/templates/$TPL" | jq -e '.ok == true'
