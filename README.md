@@ -39,6 +39,8 @@ GitHub Actions 每次提交都会执行：
 | 审计 | 登录、实例生命周期、模板/用户/设置变更、LDAP 同步 |
 | 客户端 | 原生窗口、服务器配置、登录、桌面列表、开机/重启/关机、内嵌桌面会话 |
 
+壁纸由控制面上传后，启动时复制到桌面的 `~/.config/selkies-desktop/wallpaper.png`，同时通过 `SELKIES_DESKTOP_WALLPAPER` 指定；时区/语言通过 `TZ`、`LANG`、`SELKIES_DESKTOP_LANGUAGE` 注入。
+
 ## 架构
 
 ```text
