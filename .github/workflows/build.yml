@@ -151,6 +151,57 @@ jobs:
             exit 1
           fi
           echo "Docker provider smoke test passed"
+      - name: Exercise LDAP/AD login and sync
+        run: |
+          set -e
+          docker run -d --name smoke-ldap -p 1389:389 \
+            -e LDAP_ORGANISATION=Example \
+            -e LDAP_DOMAIN=example.org \
+            -e LDAP_ADMIN_PASSWORD=admin \
+            osixia/openldap:1.5.0
+          for i in $(seq 1 60); do
+            if (echo > /dev/tcp/127.0.0.1/1389) 2>/dev/null; then break; fi
+            sleep 1
+          done
+          cat > users.ldif <<'LDIF'
+          dn: ou=people,dc=example,dc=org
+          objectClass: organizationalUnit
+          ou: people
+
+          dn: uid=alice,ou=people,dc=example,dc=org
+          objectClass: inetOrgPerson
+          uid: alice
+          cn: Alice Example
+          sn: Example
+          mail: alice@example.org
+          userPassword: alicepass
+
+          dn: ou=groups,dc=example,dc=org
+          objectClass: organizationalUnit
+          ou: groups
+
+          dn: cn=admins,ou=groups,dc=example,dc=org
+          objectClass: groupOfNames
+          cn: admins
+          member: uid=alice,ou=people,dc=example,dc=org
+          LDIF
+          docker exec -i smoke-ldap ldapadd -x \
+            -D cn=admin,dc=example,dc=org -w admin < users.ldif
+          curl -fsSk -b cookies.txt -X PUT https://127.0.0.1:18443/api/admin/settings \
+            -H 'Content-Type: application/json' \
+            -d '{"ldap_enabled":true,"ldap_url":"ldap://127.0.0.1:1389","ldap_bind_dn":"cn=admin,dc=example,dc=org","ldap_bind_password":"admin","ldap_base_dn":"dc=example,dc=org","ldap_user_filter":"(&(objectClass=inetOrgPerson)(uid={username}))","ldap_user_sync_filter":"(objectClass=inetOrgPerson)","ldap_group_filter":"(objectClass=groupOfNames)","ldap_username_attr":"uid","ldap_display_name_attr":"cn","ldap_email_attr":"mail","ldap_admin_group":"admins","ldap_starttls":false,"ldap_insecure":false}' \
+            | jq -e '.ok == true'
+          curl -fsSk -b cookies.txt -X POST https://127.0.0.1:18443/api/admin/ldap/test | jq -e '.ok == true'
+          curl -fsSk -b cookies.txt -X POST https://127.0.0.1:18443/api/admin/ldap/sync | jq -e '.ok == true and .users >= 1'
+          curl -fsSk -b cookies.txt https://127.0.0.1:18443/api/admin/users | jq -e 'map(.username) | index("alice") != null'
+          curl -fsSk -X POST https://127.0.0.1:18443/api/auth/login \
+            -H 'Content-Type: application/json' \
+            -d '{"username":"alice","password":"alicepass"}' \
+            -c alice-cookies.txt | jq -e '.user.username == "alice" and .user.is_admin == true'
+          curl -fsSk -b alice-cookies.txt https://127.0.0.1:18443/api/auth/me \
+            | jq -e '.username == "alice" and .source == "ldap"'
+          docker rm -f smoke-ldap >/dev/null
+          echo "LDAP smoke test passed"
       - name: Server log
         if: always()
         run: cat server.log || true
