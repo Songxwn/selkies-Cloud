@@ -9,6 +9,17 @@
 
 ---
 
+## 已验证
+
+GitHub Actions 每次提交都会执行：
+
+- 启动真实二进制、自动生成自签证书、登录、JWT/Cookie、模板与实例 API；
+- 创建 Docker 容器、资源限制、卷、代理端口、桌面 HTTPS 票据、HTTP 与 WebSocket 转发、停止与删除清理；
+- Docker `internal` 隔离网络 + `socat` 网关仍可连接桌面；
+- 启动 OpenLDAP，执行测试连接、用户/组同步、LDAP 登录、管理员组映射；
+- 启动 k3s（RKE2 同源），创建 Pod/PVC/NetworkPolicy，验证 `kubectl port-forward`、代理、DNS 放行与直接出网被拒绝；
+- 客户端在 Linux x86_64/aarch64、Windows x86_64、macOS x86_64/aarch64 编译并打包。
+
 ## 功能
 
 | 能力 | 实现 |
@@ -163,6 +174,8 @@ LDAP 密码以明文形式存放在 SQLite 中；生产环境请限制数据目�
 ```bash
 cargo build --release
 ```
+
+CI 在 Ubuntu 24.04 上编译，因此发布的二进制需要 glibc 2.39+（Ubuntu 24.04 或更新）。容器镜像使用 Ubuntu 24.04 作为运行时，与该二进制匹配。
 
 GitHub Actions：
 
