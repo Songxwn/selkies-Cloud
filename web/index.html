@@ -383,7 +383,7 @@ function templateForm(t={}){
   <div class="field"><label>开机自动安装软件包（apt，空格分隔）</label><input id="tPackages" value="${v('packages')}" placeholder="例如：libreoffice gimp code"></div>
   <div class="row">
     <div class="field"><label>壁纸文件名</label><input id="tWallpaper" value="${v('wallpaper')}" placeholder="先上传壁纸，或填写服务器文件"></div>
-    <div class="field"><label>上传壁纸</label><input id="tWallpaperFile" type="file" accept="image/png,image/jpeg,image/webp"></div>
+    <div class="field"><label>上传壁纸</label><input id="tWallpaperFile" type="file" accept="image/png,image/jpeg"></div>
   </div>
   <div class="row">
     <div class="field"><label>Selkies 自定义参数 JSON</label><textarea id="tSelkies">${v('selkies_json','{}')}</textarea></div>

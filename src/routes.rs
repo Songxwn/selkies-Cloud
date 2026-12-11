@@ -628,9 +628,9 @@ async fn admin_upload_wallpaper(
         .map(|s| s.to_string_lossy().to_string())
         .ok_or_else(|| AppError::BadRequest("invalid file name".into()))?;
     let ext = base.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
-    if !["png", "jpg", "jpeg", "webp"].contains(&ext.as_str()) {
+    if !["png", "jpg", "jpeg"].contains(&ext.as_str()) {
         return Err(AppError::BadRequest(
-            "only png, jpg, jpeg and webp wallpapers are supported".into(),
+            "only png, jpg and jpeg wallpapers are supported".into(),
         ));
     }
     let dir = state.cfg.data_dir.join("wallpapers");

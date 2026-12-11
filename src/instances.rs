@@ -527,6 +527,9 @@ fn build_spec(
     let core = [
         ("SELKIES_ENABLE_HTTPS", "false".to_string()),
         ("SELKIES_PORT", "8080".to_string()),
+        ("SELKIES_MODE", "websockets".to_string()),
+        ("SELKIES_ENABLE_DUAL_MODE", "false".to_string()),
+        ("SELKIES_ENABLE_INTERNAL_TURN", "false".to_string()),
         ("SELKIES_BASIC_AUTH_USER", state.db.setting("desktop_basic_user", "selkies")),
         ("SELKIES_BASIC_AUTH_PASSWORD", access_token.to_string()),
         ("PASSWD", access_token.to_string()),
@@ -560,7 +563,7 @@ fn build_spec(
     let packages = sanitize_packages(&template.packages);
     let wallpaper_path = template.wallpaper.as_ref().and_then(|name| {
         let base = Path::new(name).file_name()?.to_string_lossy().to_string();
-        let allowed = ["png", "jpg", "jpeg", "webp"];
+        let allowed = ["png", "jpg", "jpeg"];
         let ext = base.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
         if !allowed.contains(&ext.as_str()) {
             return None;
@@ -568,6 +571,20 @@ fn build_spec(
         let path = state.cfg.data_dir.join("wallpapers").join(base);
         path.is_file().then(|| path.display().to_string())
     });
+    if wallpaper_path.is_some() {
+        env.insert(
+            "SELKIES_DESKTOP_WALLPAPER".into(),
+            "/opt/selkies-cloud/wallpaper.png".into(),
+        );
+        env.insert("SELKIES_DESKTOP_WALLPAPER_MODE".into(), "fill".into());
+    }
+    let lang_code = template
+        .locale
+        .split(['.', '_'])
+        .next()
+        .unwrap_or("en")
+        .to_string();
+    env.insert("SELKIES_DESKTOP_LANGUAGE".into(), lang_code);
 
     let network_mode = match template.network_mode.as_str() {
         "open" | "isolated" | "allowlist" => template.network_mode.clone(),
