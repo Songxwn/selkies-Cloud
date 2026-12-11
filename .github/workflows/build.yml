@@ -100,7 +100,48 @@ jobs:
             echo "wrong password was accepted" >&2
             exit 1
           fi
-          echo "smoke test passed"
+          echo "API smoke test passed"
+      - name: Exercise Docker provider and desktop proxy
+        run: |
+          set -e
+          docker build -t selkies-cloud-smoke:latest -f - . <<'DOCKER'
+          FROM python:3.12-slim
+          RUN printf '#!/bin/sh\ncd /tmp\necho "<html><body>smoke-desktop</body></html>" > index.html\nexec python3 -m http.server 8080\n' > /etc/container-entrypoint.sh && chmod +x /etc/container-entrypoint.sh
+          EXPOSE 8080
+          DOCKER
+          TPL=$(curl -fsSk -b cookies.txt -X POST https://127.0.0.1:18443/api/admin/templates \
+            -H 'Content-Type: application/json' \
+            -d '{"name":"Smoke Desktop","image":"selkies-cloud-smoke:latest","provider":"docker","cpu":0.5,"memory_mb":512,"shm_mb":64,"storage_gb":1,"timezone":"UTC","locale":"en_US.UTF-8","framerate":30,"idle_timeout_min":5,"network_mode":"open"}' \
+            | jq -r '.id')
+          INST=$(curl -fsSk -b cookies.txt -X POST https://127.0.0.1:18443/api/instances \
+            -H 'Content-Type: application/json' \
+            -d "{\"template_id\":\"$TPL\",\"name\":\"smoke-desktop\"}")
+          IID=$(echo "$INST" | jq -r '.id')
+          echo "$INST" | jq -e '.status == "running"'
+          curl -fsSk -b cookies.txt -X POST "https://127.0.0.1:18443/api/instances/$IID/connect" -o connect.json
+          URL=$(jq -r '.url' connect.json)
+          echo "desktop url: $URL"
+          ok=0
+          for i in $(seq 1 30); do
+            if curl -fsSk -L -c desktop-cookies.txt "$URL" 2>/dev/null | grep -q smoke-desktop; then
+              ok=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ok" != "1" ]; then
+            echo "desktop proxy did not return the test desktop" >&2
+            docker logs "sc-$(echo "$IID" | tr -d '-' | cut -c1-12)" 2>/dev/null | tail -30 || true
+            exit 1
+          fi
+          curl -fsSk -b cookies.txt -X POST "https://127.0.0.1:18443/api/instances/$IID/stop" | jq -e '.status == "stopped"'
+          curl -fsSk -b cookies.txt -X DELETE "https://127.0.0.1:18443/api/instances/$IID" | jq -e '.ok == true'
+          curl -fsSk -b cookies.txt -X DELETE "https://127.0.0.1:18443/api/admin/templates/$TPL" | jq -e '.ok == true'
+          if docker ps -a --format '{{.Names}}' | grep -q "^sc-$(echo "$IID" | tr -d '-' | cut -c1-12)$"; then
+            echo "container was not cleaned up" >&2
+            exit 1
+          fi
+          echo "Docker provider smoke test passed"
       - name: Server log
         if: always()
         run: cat server.log || true
