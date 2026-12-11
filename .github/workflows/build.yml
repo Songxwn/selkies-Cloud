@@ -409,6 +409,22 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Verify image starts
+        run: |
+          TAG=$(echo "${{ steps.meta.outputs.tags }}" | head -n1)
+          docker run -d --name sc-image \
+            -e SC_PORT=18445 \
+            -p 127.0.0.1:18445:18445 \
+            --tmpfs /var/lib/selkies-cloud:rw,size=64m \
+            "$TAG"
+          ok=0
+          for i in $(seq 1 40); do
+            if curl -fsSk -o /dev/null https://127.0.0.1:18445/api/health; then ok=1; break; fi
+            sleep 1
+          done
+          docker logs sc-image || true
+          docker rm -f sc-image || true
+          test "$ok" = "1"
 
   release:
     name: GitHub release
