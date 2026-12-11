@@ -130,8 +130,7 @@ impl ProxyManager {
 
 async fn proxy_handler(
     State(ctx): State<ProxyCtx>,
-    ws: Option<WebSocketUpgrade>,
-    req: Request<Body>,
+    mut req: Request<Body>,
 ) -> Response {
     let headers = req.headers().clone();
     let decoded_cookie = crate::auth::cookie_value(&headers, "sc_desktop")
@@ -164,10 +163,7 @@ async fn proxy_handler(
             .status(StatusCode::UNAUTHORIZED)
             .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
             .body(Body::from(
-                "<!doctype html><meta charset=utf-8><title>Selkies Cloud</title>\
-                 <body style=\"font-family:system-ui;background:#0b1020;color:#dbe4ff;display:grid;place-items:center;height:100vh\">\
-                 <div style=\"text-align:center\"><h2>需要有效的桌面访问票据</h2>\
-                 <p>请从 Selkies Cloud 控制台重新打开此桌面。</p></div>",
+                "<!doctype html><meta charset=utf-8><title>Selkies Cloud</title><body style="font-family:system-ui;background:#0b1020;color:#dbe4ff;display:grid;place-items:center;height:100vh"><div style="text-align:center"><h2>需要有效的桌面访问票据</h2><p>请从 Selkies Cloud 控制台重新打开此桌面。</p></div>",
             ))
             .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
     }
@@ -179,25 +175,51 @@ async fn proxy_handler(
         .map(|p| p.as_str().to_string())
         .unwrap_or_else(|| "/".to_string());
 
-    if let Some(ws) = ws {
-        let protocols: Vec<String> = headers
-            .get(header::SEC_WEBSOCKET_PROTOCOL)
+    let is_websocket = headers
+        .get(header::UPGRADE)
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.eq_ignore_ascii_case("websocket"))
+        .unwrap_or(false)
+        && headers
+            .get(header::CONNECTION)
             .and_then(|v| v.to_str().ok())
-            .map(|v| v.split(',').map(|s| s.trim().to_string()).collect())
-            .unwrap_or_default();
-        let ws = if protocols.is_empty() {
-            ws
-        } else {
-            ws.protocols(protocols.clone())
-        };
-        let ctx2 = ctx.clone();
-        return ws
-            .on_upgrade(move |socket| async move {
-                if let Err(e) = proxy_websocket(ctx2, socket, path, protocols).await {
-                    tracing::debug!(error = %e, "desktop websocket closed");
-                }
-            })
-            .into_response();
+            .map(|v| v.to_ascii_lowercase().contains("upgrade"))
+            .unwrap_or(false);
+
+    if is_websocket {
+        let (mut parts, body) = req.into_parts();
+        match <WebSocketUpgrade as axum::extract::FromRequestParts<ProxyCtx>>::from_request_parts(
+            &mut parts,
+            &ctx,
+        )
+        .await
+        {
+            Ok(ws) => {
+                let protocols: Vec<String> = parts
+                    .headers
+                    .get(header::SEC_WEBSOCKET_PROTOCOL)
+                    .and_then(|v| v.to_str().ok())
+                    .map(|v| v.split(',').map(|s| s.trim().to_string()).collect())
+                    .unwrap_or_default();
+                let ws = if protocols.is_empty() {
+                    ws
+                } else {
+                    ws.protocols(protocols.clone())
+                };
+                let ctx2 = ctx.clone();
+                return ws
+                    .on_upgrade(move |socket| async move {
+                        if let Err(e) = proxy_websocket(ctx2, socket, path, protocols).await {
+                            tracing::debug!(error = %e, "desktop websocket closed");
+                        }
+                    })
+                    .into_response();
+            }
+            Err(e) => {
+                tracing::debug!(error = %e, "websocket upgrade rejected; falling back to HTTP");
+                req = Request::from_parts(parts, body);
+            }
+        }
     }
 
     forward_http(ctx, req, path).await

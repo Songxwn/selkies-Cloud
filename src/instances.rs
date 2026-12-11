@@ -461,14 +461,22 @@ pub fn get_instance_for(state: &AppState, id: &str) -> anyhow::Result<Option<Ins
 
 fn public_host(state: &AppState) -> String {
     let raw = state.db.setting("public_host", &state.cfg.public_host);
-    raw.trim()
+    let host = raw
+        .trim()
         .trim_start_matches("https://")
         .trim_start_matches("http://")
         .trim_end_matches('/')
         .split('/')
         .next()
-        .unwrap_or("localhost")
-        .to_string()
+        .unwrap_or("localhost");
+    // Accept "cloud.example.com:8443" as a host setting and drop the UI port:
+    // each desktop uses its own port.
+    if let Some((name, port)) = host.rsplit_once(':') {
+        if !name.contains(':') && port.parse::<u16>().is_ok() {
+            return name.to_string();
+        }
+    }
+    host.to_string()
 }
 
 fn allocate_port(state: &AppState, exclude: &[u16]) -> AppResult<u16> {

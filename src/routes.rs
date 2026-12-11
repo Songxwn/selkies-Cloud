@@ -524,6 +524,7 @@ async fn admin_update_settings(
         "ldap_bind_password",
         "ldap_base_dn",
         "ldap_user_filter",
+        "ldap_user_sync_filter",
         "ldap_group_filter",
         "ldap_username_attr",
         "ldap_display_name_attr",

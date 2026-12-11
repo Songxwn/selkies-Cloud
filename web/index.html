@@ -499,6 +499,7 @@ async function renderSettings(){
       <div class="field"><label>Bind DN</label><input id="sLdapBind" value="${val('ldap_bind_dn')}"></div>
       <div class="field"><label>Bind 密码</label><input id="sLdapPass" type="password" value="${val('ldap_bind_password')}" placeholder="留空保持不变"></div>
       <div class="field"><label>用户过滤器</label><input id="sLdapUserFilter" value="${val('ldap_user_filter')}"></div>
+      <div class="field"><label>同步用户过滤器</label><input id="sLdapUserSyncFilter" value="${val('ldap_user_sync_filter')}"></div>
       <div class="field"><label>组过滤器</label><input id="sLdapGroupFilter" value="${val('ldap_group_filter')}"></div>
       <div class="field"><label>用户名属性</label><input id="sLdapUserAttr" value="${val('ldap_username_attr')}"></div>
       <div class="field"><label>显示名属性</label><input id="sLdapDisplayAttr" value="${val('ldap_display_name_attr')}"></div>
@@ -520,6 +521,7 @@ async function saveSettings(){
     kube_namespace:$('#sNamespace').value, kube_storage_class:$('#sStorageClass').value,
     ldap_enabled:$('#sLdap').checked, ldap_url:$('#sLdapUrl').value, ldap_base_dn:$('#sLdapBase').value,
     ldap_bind_dn:$('#sLdapBind').value, ldap_bind_password:$('#sLdapPass').value, ldap_user_filter:$('#sLdapUserFilter').value,
+    ldap_user_sync_filter:$('#sLdapUserSyncFilter').value,
     ldap_group_filter:$('#sLdapGroupFilter').value, ldap_username_attr:$('#sLdapUserAttr').value,
     ldap_display_name_attr:$('#sLdapDisplayAttr').value, ldap_email_attr:$('#sLdapEmailAttr').value,
     ldap_admin_group:$('#sLdapAdminGroup').value, ldap_sync_interval_min:$('#sLdapInterval').value,

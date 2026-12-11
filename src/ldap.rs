@@ -197,8 +197,9 @@ pub async fn sync(db: &Db, cfg: &LdapConfig) -> anyhow::Result<LdapSyncResult> {
         cfg.email_attr.as_str(),
         "memberOf",
     ];
+    let user_sync_filter = db.setting("ldap_user_sync_filter", "(objectClass=person)");
     let (user_entries, _) = ldap
-        .search(&cfg.base_dn, Scope::Subtree, "(objectClass=*)", user_attrs)
+        .search(&cfg.base_dn, Scope::Subtree, &user_sync_filter, user_attrs)
         .await?
         .success()
         .context("LDAP user enumeration failed")?;

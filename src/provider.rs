@@ -739,7 +739,8 @@ impl Providers {
                 "pod",
                 &rec.container_name,
                 "--ignore-not-found",
-                "--wait=false",
+                "--wait=true",
+                "--timeout=60s",
             ])
             .output()
             .await;
@@ -907,15 +908,15 @@ fn k8s_manifest(rec: &InstanceRecord, spec: &InstanceSpec, namespace: &str) -> S
     ));
 
     let mut resources = format!(
-        "          limits:\n            cpu: {}\n            memory: {}Mi\n            ephemeral-storage: {}Gi\n          requests:\n            cpu: {}\n            memory: {}Mi\n",
+        "        requests:\n          cpu: {}\n          memory: {}Mi\n        limits:\n          cpu: {}\n          memory: {}Mi\n          ephemeral-storage: {}Gi\n",
+        yaml_str(&format!("{:.2}", (spec.cpu / 2.0).max(0.1))),
+        (spec.memory_mb / 2).max(128),
         yaml_str(&format!("{:.2}", spec.cpu)),
         spec.memory_mb,
-        spec.storage_gb.max(1),
-        yaml_str(&format!("{:.2}", (spec.cpu / 2.0).max(0.1))),
-        (spec.memory_mb / 2).max(128)
+        spec.storage_gb.max(1)
     );
     if spec.gpu {
-        resources.push_str("            nvidia.com/gpu: \"1\"\n");
+        resources.push_str("          nvidia.com/gpu: \"1\"\n");
     }
 
     let mut volumes = String::new();

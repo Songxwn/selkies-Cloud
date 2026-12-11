@@ -224,6 +224,10 @@ fn seed_settings(cfg: &Config, db: &Db) -> anyhow::Result<()> {
             "ldap_user_filter",
             "(&(objectClass=person)(uid={username}))".to_string(),
         ),
+        (
+            "ldap_user_sync_filter",
+            "(objectClass=person)".to_string(),
+        ),
         ("ldap_group_filter", "(objectClass=group)".to_string()),
         ("ldap_username_attr", "uid".to_string()),
         ("ldap_display_name_attr", "cn".to_string()),
