@@ -162,9 +162,7 @@ async fn proxy_handler(
         return Response::builder()
             .status(StatusCode::UNAUTHORIZED)
             .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
-            .body(Body::from(
-                "<!doctype html><meta charset=utf-8><title>Selkies Cloud</title><body style="font-family:system-ui;background:#0b1020;color:#dbe4ff;display:grid;place-items:center;height:100vh"><div style="text-align:center"><h2>需要有效的桌面访问票据</h2><p>请从 Selkies Cloud 控制台重新打开此桌面。</p></div>",
-            ))
+            .body(Body::from(r##"<!doctype html><meta charset=utf-8><title>Selkies Cloud</title><body style="font-family:system-ui;background:#0b1020;color:#dbe4ff;display:grid;place-items:center;height:100vh"><div style="text-align:center"><h2>Desktop access ticket required</h2><p>Open this desktop again from the Selkies Cloud console.</p></div>"##))
             .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
     }
 
