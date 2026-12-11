@@ -935,8 +935,9 @@ fn k8s_manifest(rec: &InstanceRecord, spec: &InstanceSpec, namespace: &str, stor
     let mut volumes = String::new();
     let mut mounts = String::new();
     volumes.push_str(
-        "      - name: shm\n        emptyDir:\n          medium: Memory\n          sizeLimit: 2Gi\n",
+        "      - name: shm\n        emptyDir:\n          medium: Memory\n          sizeLimit: ",
     );
+    volumes.push_str(&format!("{}Mi\n", spec.shm_mb.max(64)));
     mounts.push_str(
         "          - name: shm\n            mountPath: /dev/shm\n",
     );
