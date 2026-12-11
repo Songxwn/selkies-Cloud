@@ -46,6 +46,68 @@ jobs:
           name: selkies-cloud-linux-${{ matrix.arch }}
           path: selkies-cloud-linux-${{ matrix.arch }}.tar.gz
 
+  smoke:
+    name: runtime smoke test
+    needs: server
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: selkies-cloud-linux-amd64
+      - name: Extract
+        run: |
+          tar -xzf selkies-cloud-linux-amd64.tar.gz
+          chmod +x selkies-cloud-linux-amd64
+      - name: Start server
+        env:
+          SC_DATA_DIR: ${{ github.workspace }}/data
+          SC_BIND: 127.0.0.1
+          SC_PORT: "18443"
+          SC_ADMIN_USER: admin
+          SC_ADMIN_PASSWORD: smoke-test-password
+          SC_PUBLIC_HOST: 127.0.0.1
+          RUST_LOG: selkies_cloud=info
+        run: |
+          nohup ./selkies-cloud-linux-amd64 >server.log 2>&1 &
+          echo $! > server.pid
+          for i in $(seq 1 40); do
+            if curl -fsSk -o /dev/null https://127.0.0.1:18443/api/health; then
+              echo "server is up"
+              break
+            fi
+            sleep 1
+          done
+          curl -fsSk https://127.0.0.1:18443/api/health
+      - name: Exercise API
+        run: |
+          set -e
+          curl -fsSk https://127.0.0.1:18443/ | grep -q "Selkies Cloud"
+          curl -fsSk -X POST https://127.0.0.1:18443/api/auth/login \
+            -H 'Content-Type: application/json' \
+            -d '{"username":"admin","password":"smoke-test-password"}' \
+            -c cookies.txt | jq -e '.token and .user.is_admin == true'
+          curl -fsSk -b cookies.txt https://127.0.0.1:18443/api/auth/me | jq -e '.username == "admin"'
+          curl -fsSk -b cookies.txt https://127.0.0.1:18443/api/templates | jq -e 'length >= 1'
+          curl -fsSk -b cookies.txt https://127.0.0.1:18443/api/instances | jq -e 'type == "array"'
+          curl -fsSk -b cookies.txt https://127.0.0.1:18443/api/admin/providers | jq -e 'length == 2'
+          curl -fsSk -b cookies.txt -X POST https://127.0.0.1:18443/api/admin/templates \
+            -H 'Content-Type: application/json' \
+            -d '{"name":"Smoke Template","image":"alpine:3.20","provider":"docker","cpu":0.5,"memory_mb":512,"shm_mb":64,"storage_gb":1,"timezone":"UTC","locale":"en_US.UTF-8","framerate":30,"idle_timeout_min":5,"network_mode":"open"}' \
+            | jq -e '.name == "Smoke Template"'
+          if curl -fsSk -X POST https://127.0.0.1:18443/api/auth/login \
+            -H 'Content-Type: application/json' \
+            -d '{"username":"admin","password":"wrong"}' >/dev/null; then
+            echo "wrong password was accepted" >&2
+            exit 1
+          fi
+          echo "smoke test passed"
+      - name: Server log
+        if: always()
+        run: cat server.log || true
+      - name: Stop server
+        if: always()
+        run: kill "$(cat server.pid)" || true
+
   image:
     name: container image
     needs: server
