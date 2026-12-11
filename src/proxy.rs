@@ -253,11 +253,14 @@ async fn forward_http(ctx: ProxyCtx, req: Request<Body>, path: String) -> Respon
             *response.headers_mut() = out_headers;
             response
         }
-        Err(e) => Response::builder()
+        Err(e) => {
+            tracing::warn!(error = %e, upstream = %ctx.upstream, "desktop proxy upstream request failed");
+            Response::builder()
             .status(StatusCode::BAD_GATEWAY)
             .header(header::CONTENT_TYPE, "text/plain; charset=utf-8")
             .body(Body::from(format!("Desktop is not reachable yet: {e}")))
             .unwrap_or_else(|_| StatusCode::BAD_GATEWAY.into_response()),
+        }
     }
 }
 
