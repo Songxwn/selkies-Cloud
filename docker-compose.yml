@@ -1,0 +1,29 @@
+services:
+  selkies-cloud:
+    image: ghcr.io/songxwn/selkies-cloud:latest
+    container_name: selkies-cloud
+    restart: unless-stopped
+    # Host networking is recommended: the control plane must reach container IPs
+    # and expose per-desktop TLS proxy ports (20000-40000) directly.
+    network_mode: host
+    environment:
+      SC_DATA_DIR: /data
+      SC_PORT: "8443"
+      SC_BIND: 0.0.0.0
+      SC_PUBLIC_HOST: ${SC_PUBLIC_HOST:-localhost}
+      SC_ADMIN_USER: ${SC_ADMIN_USER:-admin}
+      SC_ADMIN_PASSWORD: ${SC_ADMIN_PASSWORD:-admin}
+      SC_DEFAULT_PROVIDER: ${SC_DEFAULT_PROVIDER:-docker}
+      # RKE2: point at the host kubeconfig (mount it below).
+      # SC_KUBECONFIG: /etc/rancher/rke2/rke2.yaml
+      RUST_LOG: selkies_cloud=info
+    volumes:
+      - ./data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+      # - /etc/rancher/rke2/rke2.yaml:/etc/rancher/rke2/rke2.yaml:ro
+      # - /dev/dri:/dev/dri
+    # For GPU desktops on a Docker host, /dev/dri must be visible to the
+    # control plane only if it pre-creates containers itself; the Docker daemon
+    # passes devices to the desktop container.
+    # devices:
+    #   - /dev/dri:/dev/dri

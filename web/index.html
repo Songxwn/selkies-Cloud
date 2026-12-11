@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Selkies Cloud</title>
+<link rel="icon" href="/favicon.svg">
+<style>
+:root{
+  --bg:#090d18;--bg2:#0f1628;--panel:#121b31;--panel2:#17223d;--line:#243252;
+  --text:#e6edff;--muted:#8fa0c4;--accent:#5eead4;--accent2:#8bd450;
+  --danger:#fb7185;--warn:#fbbf24;--ok:#34d399;--blue:#60a5fa;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:radial-gradient(1200px 600px at 15% -10%,#1d2b52 0%,transparent 60%),radial-gradient(900px 500px at 110% 10%,#0c3f3a 0%,transparent 55%),var(--bg);color:var(--text);font-family:"Segoe UI",system-ui,-apple-system,"Microsoft YaHei",sans-serif;font-size:14px}
+a{color:var(--accent);text-decoration:none}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.hidden{display:none!important}
+#login{min-height:100vh;display:grid;place-items:center;padding:24px}
+.login-card{width:min(430px,100%);background:linear-gradient(180deg,var(--panel) 0%,#0d1426 100%);border:1px solid var(--line);border-radius:20px;padding:34px;box-shadow:0 30px 80px #0008}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:26px}
+.logo{width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,#5eead4,#8bd450);display:grid;place-items:center;color:#08211c;font-weight:800;font-size:20px}
+.brand h1{font-size:20px;margin:0;letter-spacing:.5px}
+.brand p{margin:2px 0 0;color:var(--muted);font-size:12px}
+.field{display:flex;flex-direction:column;gap:7px;margin-bottom:15px}
+.field label{color:var(--muted);font-size:12px;letter-spacing:.3px}
+input,select,textarea{background:#0a1121;border:1px solid var(--line);border-radius:10px;padding:10px 12px;outline:none;transition:.15s}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px #5eead422}
+textarea{min-height:80px;resize:vertical;font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.btn{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 14px;transition:.15s;white-space:nowrap}
+.btn:hover{border-color:#3d5484;background:#1d2a4a}
+.btn.primary{background:linear-gradient(135deg,#2dd4bf,#65a30d);border:none;color:#04140f;font-weight:700}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.danger{color:var(--danger);border-color:#5c2636}
+.btn.small{padding:6px 10px;font-size:12px;border-radius:8px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.alert{background:#3a1620;border:1px solid #6e2437;color:#ffd5dd;padding:10px 12px;border-radius:10px;margin-bottom:14px;display:none}
+#shell{display:grid;grid-template-columns:230px 1fr;min-height:100vh}
+aside{background:#080d19cc;border-right:1px solid var(--line);padding:20px 14px;backdrop-filter:blur(10px);position:sticky;top:0;height:100vh;display:flex;flex-direction:column}
+.side-brand{display:flex;align-items:center;gap:10px;padding:0 8px 18px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.side-brand .logo{width:34px;height:34px;font-size:16px;border-radius:9px}
+.side-brand b{font-size:15px}
+.nav{display:flex;flex-direction:column;gap:4px;flex:1}
+.nav button{text-align:left;background:transparent;border:none;border-radius:9px;padding:10px 12px;color:var(--muted);display:flex;align-items:center;gap:9px}
+.nav button:hover{background:#111a2e;color:var(--text)}
+.nav button.active{background:linear-gradient(90deg,#14352f,#101a2f);color:var(--accent);box-shadow:inset 2px 0 0 var(--accent)}
+.nav .sep{height:1px;background:var(--line);margin:10px 8px}
+.side-foot{color:var(--muted);font-size:11px;padding:12px 8px 0;border-top:1px solid var(--line)}
+main{padding:26px 30px 60px;max-width:1500px;width:100%}
+.top{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:24px}
+.top h2{font-size:24px;margin:0}
+.top .sub{color:var(--muted);font-size:12px;margin-top:4px}
+.userbox{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);padding:8px 10px;border-radius:12px}
+.avatar{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#60a5fa,#8bd450);display:grid;place-items:center;color:#06101f;font-weight:800;font-size:12px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:22px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.stat .k{color:var(--muted);font-size:12px}
+.stat .v{font-size:28px;font-weight:700;margin-top:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px}
+.card{background:linear-gradient(180deg,var(--panel),#0e1629);border:1px solid var(--line);border-radius:16px;padding:18px;position:relative;overflow:hidden}
+.card:hover{border-color:#334a7c}
+.card h3{margin:0 0 6px;font-size:16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.badge{font-size:11px;padding:3px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);background:#0a1120}
+.badge.running{color:var(--ok);border-color:#1c5b49;background:#0b2a22}
+.badge.stopped{color:var(--muted)}
+.badge.error{color:var(--danger);border-color:#602434;background:#2a0f17}
+.badge.starting,.badge.restarting,.badge.stopping{color:var(--warn);border-color:#5b4a14;background:#2a2209}
+.meta{color:var(--muted);font-size:12px;line-height:1.8;margin:10px 0 14px}
+.meta b{color:#c9d5ee;font-weight:600}
+.actions{display:flex;gap:7px;flex-wrap:wrap}
+.table-wrap{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:auto}
+table{border-collapse:collapse;width:100%;min-width:760px}
+th,td{padding:11px 13px;text-align:left;border-bottom:1px solid #1c2842;vertical-align:middle}
+th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.7px;background:#0d1527;position:sticky;top:0}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:#0f182c}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:18px}
+.panel h3{margin:0 0 14px;font-size:16px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+.spacer{flex:1}
+.modal{position:fixed;inset:0;background:#000a;backdrop-filter:blur(4px);display:none;z-index:50;padding:30px;overflow:auto}
+.modal.show{display:block}
+.modal-card{max-width:900px;margin:20px auto;background:#0d1426;border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:0 30px 100px #000}
+.modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+.modal-head h3{margin:0}
+.close{background:transparent;border:none;color:var(--muted);font-size:24px;line-height:1}
+.toast{position:fixed;right:22px;bottom:22px;background:#0f1b33;border:1px solid #2d4678;padding:12px 16px;border-radius:12px;box-shadow:0 14px 40px #000a;z-index:100;display:none;max-width:420px}
+.toast.show{display:block}
+.toast.err{border-color:#7c2a3f;color:#ffd7df}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#b9c8e8}
+.kv{display:grid;grid-template-columns:150px 1fr;gap:6px 14px;font-size:12px}
+.kv .k{color:var(--muted)}
+.checkline{display:flex;align-items:center;gap:8px;margin:8px 0;color:var(--muted)}
+.checkline input{width:16px;height:16px;accent-color:var(--accent)}
+.help{color:var(--muted);font-size:11px;line-height:1.6}
+.pill{display:inline-flex;align-items:center;gap:6px;background:#0a1120;border:1px solid var(--line);border-radius:999px;padding:5px 10px;font-size:12px;color:var(--muted)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.dot.bad{background:var(--danger)}
+.loader{width:16px;height:16px;border:2px solid #ffffff33;border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite;display:inline-block;vertical-align:-3px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(max-width:900px){#shell{grid-template-columns:1fr}aside{position:static;height:auto;flex-direction:row;overflow:auto;align-items:center}aside .nav{flex-direction:row;overflow:auto}.nav .sep,.side-foot{display:none}.side-brand{border:none;margin:0;padding:0 10px 0 0}main{padding:18px}.stats{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div id="login">
+  <div class="login-card">
+    <div class="brand"><div class="logo">SC</div><div><h1 id="loginTitle">Selkies Cloud</h1><p>Linux 容器桌面云控制台</p></div></div>
+    <div id="loginError" class="alert"></div>
+    <form id="loginForm">
+      <div class="field"><label>用户名 / AD 账号</label><input id="username" autocomplete="username" required placeholder="admin"></div>
+      <div class="field"><label>密码</label><input id="password" type="password" autocomplete="current-password" required placeholder="••••••••"></div>
+      <button class="btn primary" style="width:100%;padding:12px" type="submit">登录</button>
+    </form>
+    <p class="help" style="margin-top:18px">默认管理员为 <span class="mono">admin</span>，初始密码由部署时的 <span class="mono">SC_ADMIN_PASSWORD</span> 指定。首次登录后请立即修改密码。</p>
+  </div>
+</div>
+
+<div id="shell" class="hidden">
+  <aside>
+    <div class="side-brand"><div class="logo">SC</div><b id="sideTitle">Selkies Cloud</b></div>
+    <div class="nav" id="nav">
+      <button data-view="desktops" class="active">▦ 我的桌面</button>
+      <button data-view="create">＋ 新建桌面</button>
+      <button data-view="templates" data-admin="1">▤ 桌面模板</button>
+      <div class="sep" data-admin="1"></div>
+      <button data-view="users" data-admin="1">♟ 用户</button>
+      <button data-view="groups" data-admin="1">◎ 用户组</button>
+      <button data-view="settings" data-admin="1">⚙ 系统设置</button>
+      <button data-view="audit" data-admin="1">☰ 审计日志</button>
+      <button data-view="account">◍ 账户设置</button>
+    </div>
+    <div class="side-foot" id="sideFoot">Selkies Cloud</div>
+  </aside>
+  <main>
+    <div class="top">
+      <div><h2 id="pageTitle">我的桌面</h2><div class="sub" id="pageSub">选择有权限的容器桌面并连接</div></div>
+      <div class="userbox"><div class="avatar" id="avatar">U</div><div><div id="who" style="font-size:13px"></div><div id="role" style="font-size:11px;color:var(--muted)"></div></div><button class="btn small" onclick="logout()">退出</button></div>
+    </div>
+    <div id="adminStats" class="stats hidden"></div>
+    <div id="view"></div>
+  </main>
+</div>
+
+<div class="modal" id="modal"><div class="modal-card" id="modalCard"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s,r=document)=>r.querySelector(s);
+const $$ = (s,r=document)=>[...r.querySelectorAll(s)];
+const esc = (v='') => String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let ME = null;
+let VIEW = 'desktops';
+let TEMPLATES = [];
+let GROUPS = [];
+let REFRESH = null;
+
+const STATUS = {running:'运行中',stopped:'已关机',starting:'启动中',stopping:'关机中',restarting:'重启中',error:'错误',created:'已创建'};
+const PROVIDERS = {docker:'Docker CE',kubernetes:'RKE2 / Kubernetes',rke2:'RKE2 / Kubernetes'};
+
+function toast(msg, err=false){
+  const t=$('#toast'); t.textContent=msg; t.className='toast show'+(err?' err':'');
+  clearTimeout(t._timer); t._timer=setTimeout(()=>t.className='toast',4200);
+}
+function showError(msg){ const e=$('#loginError'); e.textContent=msg; e.style.display='block'; }
+async function api(path, opts={}){
+  const res = await fetch(path, {credentials:'same-origin', ...opts, headers:{'Content-Type':'application/json', ...(opts.headers||{})}});
+  const text = await res.text();
+  let data = null; try{ data = text?JSON.parse(text):null }catch{ data = {error:text} }
+  if(res.status===401 && !path.includes('/auth/login')){ showLogin(); throw new Error('请重新登录') }
+  if(!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+  return data;
+}
+function showLogin(){ $('#shell').classList.add('hidden'); $('#login').classList.remove('hidden'); if(REFRESH){clearInterval(REFRESH);REFRESH=null;} }
+function showApp(){ $('#login').classList.add('hidden'); $('#shell').classList.remove('hidden'); }
+function fmtTime(s){ if(!s) return '—'; try{ return new Date(s).toLocaleString() }catch{ return s } }
+function badge(status){ const s=String(status||'stopped'); return `<span class="badge ${esc(s)}">${esc(STATUS[s]||s)}</span>` }
+function initials(name){ return (name||'U').slice(0,2).toUpperCase() }
+
+async function login(ev){
+  ev.preventDefault(); $('#loginError').style.display='none';
+  try{
+    await api('/api/auth/login',{method:'POST',body:JSON.stringify({username:$('#username').value.trim(),password:$('#password').value})});
+    await boot();
+  }catch(e){ showError(e.message) }
+}
+async function logout(){
+  try{ await api('/api/auth/logout',{method:'POST'}) }catch{}
+  ME=null; showLogin();
+}
+
+async function boot(){
+  try{
+    const meta = await api('/api/meta');
+    $('#loginTitle').textContent = meta.site_name || 'Selkies Cloud';
+    $('#sideTitle').textContent = meta.site_name || 'Selkies Cloud';
+    document.title = meta.site_name || 'Selkies Cloud';
+    ME = await api('/api/auth/me');
+  }catch{ showLogin(); return }
+  showApp();
+  $('#who').textContent = ME.display_name || ME.username;
+  $('#role').textContent = ME.is_admin?'管理员':(ME.source==='ldap'?'AD/LDAP 用户':'本地用户');
+  $('#avatar').textContent = initials(ME.display_name||ME.username);
+  $$('#nav [data-admin]').forEach(el=>el.classList.toggle('hidden',!ME.is_admin));
+  $('#adminStats').classList.toggle('hidden',!ME.is_admin);
+  await loadGroups();
+  await loadTemplates();
+  await go('desktops');
+  if(REFRESH) clearInterval(REFRESH);
+  REFRESH = setInterval(()=>{ if(VIEW==='desktops') renderDesktops(true) }, 12000);
+}
+
+async function loadGroups(){
+  if(!ME?.is_admin) return;
+  try{ GROUPS = await api('/api/admin/groups') }catch{ GROUPS=[] }
+}
+async function loadTemplates(){
+  try{ TEMPLATES = await api('/api/templates') }catch{ TEMPLATES=[] }
+}
+
+function setTitle(t,s){ $('#pageTitle').textContent=t; $('#pageSub').textContent=s||'' }
+
+async function go(view){
+  VIEW=view;
+  $$('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
+  $('#view').innerHTML='<div class="panel"><span class="loader"></span> 加载中…</div>';
+  try{
+    if(view==='desktops') await renderDesktops();
+    else if(view==='create') renderCreate();
+    else if(view==='templates') await renderTemplates();
+    else if(view==='users') await renderUsers();
+    else if(view==='groups') await renderGroups();
+    else if(view==='settings') await renderSettings();
+    else if(view==='audit') await renderAudit();
+    else if(view==='account') renderAccount();
+  }catch(e){ $('#view').innerHTML = `<div class="panel" style="color:var(--danger)">${esc(e.message)}</div>` }
+}
+
+async function loadStats(){
+  if(!ME?.is_admin) return;
+  try{
+    const [s, providers] = await Promise.all([api('/api/admin/summary'), api('/api/admin/providers')]);
+    const docker = providers.find(p=>p.provider==='docker');
+    const k8s = providers.find(p=>p.provider==='kubernetes');
+    $('#adminStats').innerHTML = `
+      <div class="stat"><div class="k">桌面实例</div><div class="v">${s.instances_total}</div><div class="help">${s.instances_running} 个运行中</div></div>
+      <div class="stat"><div class="k">活跃用户</div><div class="v">${s.users_total}</div><div class="help">含 AD/LDAP 同步用户</div></div>
+      <div class="stat"><div class="k">模板</div><div class="v">${s.templates_total}</div><div class="help">批量创建的基础</div></div>
+      <div class="stat"><div class="k">提供程序</div><div class="v" style="display:flex;gap:14px;font-size:12px;margin-top:12px">
+        <span class="pill"><span class="dot ${docker?.available?'ok':'bad'}"></span>Docker</span>
+        <span class="pill"><span class="dot ${k8s?.available?'ok':'bad'}"></span>RKE2</span></div>
+        <div class="help">${esc((docker?.available?'Docker '+docker.version:'Docker 不可用')+' / '+(k8s?.available?'RKE2 '+k8s.version:'RKE2 不可用'))}</div></div>`;
+  }catch{}
+}
+
+async function renderDesktops(quiet=false){
+  setTitle('我的桌面','选择有权限的容器桌面并连接');
+  const list = await api('/api/instances'+(ME.is_admin?'?all=1':''));
+  await loadStats();
+  if(!list.length){
+    $('#view').innerHTML = `<div class="panel" style="text-align:center;padding:60px 20px">
+      <div style="font-size:40px;margin-bottom:12px">▦</div>
+      <h3>还没有桌面实例</h3><p class="help">从模板创建一个，或者让管理员为你分配。</p>
+      <button class="btn primary" onclick="go('create')">新建桌面</button></div>`;
+    return;
+  }
+  const cards = list.map(i=>{
+    const st = i.status;
+    const running = st==='running';
+    const canStart = ['stopped','error','created'].includes(st);
+    return `<div class="card">
+      <h3>${esc(i.name)} ${badge(st)}</h3>
+      <div class="meta">
+        <div>模板：<b>${esc(i.template_name)}</b> · 所有者：<b>${esc(i.owner_name)}</b></div>
+        <div>资源：<b>${i.cpu} vCPU</b> / <b>${i.memory_mb} MB</b> ${i.gpu?' / <b>GPU</b>':''} · 提供程序：<b>${esc(PROVIDERS[i.provider]||i.provider)}</b></div>
+        <div>空闲关机：<b>${i.idle_timeout_min} 分钟</b> · 最近活动：${esc(fmtTime(i.last_active_at||i.started_at))}</div>
+        ${i.error?`<div style="color:var(--danger)">${esc(i.error)}</div>`:''}
+      </div>
+      <div class="actions">
+        ${running?`<button class="btn primary small" onclick="connectDesktop('${i.id}')">连接桌面</button>`:''}
+        ${canStart?`<button class="btn small" onclick="act('${i.id}','start',this)">开机</button>`:''}
+        ${running?`<button class="btn small" onclick="act('${i.id}','restart',this)">重启</button>
+                   <button class="btn small" onclick="act('${i.id}','stop',this)">关机</button>`:''}
+        <button class="btn small" onclick="showLogs('${i.id}')">日志</button>
+        <button class="btn small danger" onclick="removeDesktop('${i.id}')">删除</button>
+      </div>
+    </div>`}).join('');
+  $('#view').innerHTML = `<div class="toolbar"><button class="btn primary" onclick="go('create')">＋ 新建桌面</button><span class="spacer"></span><span class="help">每 12 秒自动刷新</span></div><div class="grid">${cards}</div>`;
+}
+
+function renderCreate(){
+  setTitle('新建桌面','从模板创建容器桌面实例');
+  if(!TEMPLATES.length){ $('#view').innerHTML=`<div class="panel">当前没有可用模板，请联系管理员。</div>`; return }
+  $('#view').innerHTML = `<div class="panel" style="max-width:720px">
+    <h3>选择模板</h3>
+    <div class="field"><label>桌面模板</label><select id="cTemplate">${TEMPLATES.map(t=>`<option value="${esc(t.id)}">${esc(t.name)} — ${t.cpu} vCPU / ${t.memory_mb} MB${t.gpu?' / GPU':''}</option>`).join('')}</select></div>
+    <div class="field"><label>显示名称（可选）</label><input id="cName" placeholder="例如：研发-张三"></div>
+    <div class="help" id="cSummary"></div>
+    <div style="display:flex;gap:8px;margin-top:18px"><button class="btn primary" id="cBtn" onclick="createDesktop()">创建并开机</button><button class="btn" onclick="go('desktops')">取消</button></div>
+  </div>`;
+  const update=()=>{ const t=TEMPLATES.find(x=>x.id===$('#cTemplate').value); if(!t)return;
+    $('#cSummary').innerHTML=`镜像 <span class="mono">${esc(t.image)}</span><br>资源 ${t.cpu} vCPU / ${t.memory_mb} MB / ${t.storage_gb} GB 存储 / ${t.idle_timeout_min} 分钟空闲关机<br>网络模式 ${esc(t.network_mode)} · 时区 ${esc(t.timezone)} · 语言 ${esc(t.locale)}`;
+  };
+  $('#cTemplate').onchange=update; update();
+}
+async function createDesktop(){
+  const btn=$('#cBtn'); btn.disabled=true; btn.innerHTML='<span class="loader"></span> 正在创建…';
+  try{
+    const inst=await api('/api/instances',{method:'POST',body:JSON.stringify({template_id:$('#cTemplate').value,name:$('#cName').value.trim()||null})});
+    toast('桌面已创建：'+inst.name); go('desktops');
+  }catch(e){ toast(e.message,true); btn.disabled=false; btn.textContent='创建并开机' }
+}
+async function act(id,action,btn){
+  if(btn){btn.disabled=true; btn.innerHTML='<span class="loader"></span>'}
+  try{ await api(`/api/instances/${id}/${action}`,{method:'POST'}); toast(action==='stop'?'正在关机':action==='start'?'正在开机':'正在重启'); await renderDesktops(true) }
+  catch(e){ toast(e.message,true); if(btn){btn.disabled=false} }
+}
+async function connectDesktop(id){
+  const w=window.open('','_blank');
+  try{
+    const d=await api(`/api/instances/${id}/connect`,{method:'POST'});
+    if(w) w.location=d.url; else location.href=d.url;
+  }catch(e){ if(w)w.close(); toast(e.message,true) }
+}
+async function removeDesktop(id){
+  if(!confirm('确定删除这个桌面实例？容器、数据卷和代理端口都会被清理。')) return;
+  try{ await api(`/api/instances/${id}`,{method:'DELETE'}); toast('已删除'); await renderDesktops(true) }catch(e){ toast(e.message,true) }
+}
+async function showLogs(id){
+  try{ const d=await api(`/api/instances/${id}/logs?tail=300`);
+    openModal(`<div class="modal-head"><h3>容器日志</h3><button class="close" onclick="closeModal()">×</button></div>
+      <pre class="mono" style="white-space:pre-wrap;max-height:60vh;overflow:auto;background:#070c17;padding:14px;border-radius:10px">${esc(d.logs||'(empty)')}</pre>`);
+  }catch(e){ toast(e.message,true) }
+}
+
+async function renderTemplates(){
+  setTitle('桌面模板','集中管理镜像、资源、软件与 Selkies 参数');
+  const data = await api('/api/admin/templates');
+  $('#view').innerHTML = `<div class="toolbar"><button class="btn primary" onclick="editTemplate(null)">＋ 新建模板</button></div>
+  <div class="table-wrap"><table><thead><tr><th>名称</th><th>提供程序</th><th>资源</th><th>GPU</th><th>网络</th><th>空闲</th><th>操作</th></tr></thead><tbody>
+  ${data.map(x=>{const t=x.template;return `<tr><td><b>${esc(t.name)}</b><div class="help">${esc(t.image)}</div></td>
+    <td>${esc(PROVIDERS[t.provider]||t.provider)}</td><td>${t.cpu} vCPU / ${t.memory_mb} MB / ${t.storage_gb} GB</td>
+    <td>${t.gpu?'<span class="badge running">GPU</span>':'—'}</td><td>${esc(t.network_mode)}</td><td>${t.idle_timeout_min} 分钟</td>
+    <td><button class="btn small" onclick='editTemplate(${JSON.stringify(t).replace(/'/g,"&#39;")})'>编辑</button>
+        <button class="btn small danger" onclick="deleteTemplate('${t.id}')">删除</button></td></tr>`}).join('')}
+  </tbody></table></div>`;
+}
+function templateForm(t={}){
+  const v=(k,d='')=>esc(t[k]??d);
+  return `<div class="modal-head"><h3>${t.id?'编辑模板':'新建模板'}</h3><button class="close" onclick="closeModal()">×</button></div>
+  <div class="row"><div class="field"><label>名称</label><input id="tName" value="${v('name')}"></div>
+  <div class="field"><label>提供程序</label><select id="tProvider">${Object.entries(PROVIDERS).filter(([k])=>k!=='rke2').map(([k,n])=>`<option value="${k}" ${t.provider===k?'selected':''}>${n}</option>`).join('')}</select></div></div>
+  <div class="field"><label>镜像</label><input id="tImage" value="${v('image','ghcr.io/selkies-project/selkies/desktop:main-ubuntu26.04')}"></div>
+  <div class="field"><label>描述</label><input id="tDescription" value="${v('description')}"></div>
+  <div class="row3">
+    <div class="field"><label>CPU (vCPU)</label><input id="tCpu" type="number" step="0.5" value="${v('cpu',2)}"></div>
+    <div class="field"><label>内存 (MB)</label><input id="tMemory" type="number" value="${v('memory_mb',4096)}"></div>
+    <div class="field"><label>/dev/shm (MB)</label><input id="tShm" type="number" value="${v('shm_mb',2048)}"></div>
+    <div class="field"><label>存储 (GB)</label><input id="tStorage" type="number" value="${v('storage_gb',20)}"></div>
+    <div class="field"><label>空闲关机 (分钟)</label><input id="tIdle" type="number" value="${v('idle_timeout_min',30)}"></div>
+    <div class="field"><label>帧率</label><input id="tFps" type="number" value="${v('framerate',60)}"></div>
+  </div>
+  <div class="row3">
+    <div class="field"><label>时区</label><input id="tTimezone" value="${v('timezone','Asia/Shanghai')}"></div>
+    <div class="field"><label>语言</label><input id="tLocale" value="${v('locale','zh_CN.UTF-8')}"></div>
+    <div class="field"><label>分辨率宽 (0=自适应)</label><input id="tRw" type="number" value="${v('resolution_w',0)}"></div>
+    <div class="field"><label>分辨率高</label><input id="tRh" type="number" value="${v('resolution_h',0)}"></div>
+    <div class="field"><label>GPU</label><select id="tGpu"><option value="0">关闭</option><option value="1" ${t.gpu?'selected':''}>开启</option></select></div>
+    <div class="field"><label>GPU 类型</label><select id="tGpuType"><option value="nvidia" ${t.gpu_type==='nvidia'?'selected':''}>NVIDIA</option><option value="intel-amd" ${t.gpu_type&&t.gpu_type!=='nvidia'?'selected':''}>Intel / AMD</option></select></div>
+  </div>
+  <div class="row">
+    <div class="field"><label>网络模式</label><select id="tNetwork">
+      <option value="open" ${t.network_mode==='open'?'selected':''}>open（允许出网）</option>
+      <option value="isolated" ${t.network_mode==='isolated'?'selected':''}>isolated（仅 DNS，禁止出网）</option>
+      <option value="allowlist" ${t.network_mode==='allowlist'?'selected':''}>allowlist（RKE2 CIDR 白名单）</option>
+    </select></div>
+    <div class="field"><label>出网白名单 JSON（RKE2）</label><input id="tEgress" value='${esc(t.egress_json||'[]')}'></div>
+  </div>
+  <div class="field"><label>开机自动安装软件包（apt，空格分隔）</label><input id="tPackages" value="${v('packages')}" placeholder="例如：libreoffice gimp code"></div>
+  <div class="row">
+    <div class="field"><label>壁纸文件名</label><input id="tWallpaper" value="${v('wallpaper')}" placeholder="先上传壁纸，或填写服务器文件"></div>
+    <div class="field"><label>上传壁纸</label><input id="tWallpaperFile" type="file" accept="image/png,image/jpeg,image/webp"></div>
+  </div>
+  <div class="row">
+    <div class="field"><label>Selkies 自定义参数 JSON</label><textarea id="tSelkies">${v('selkies_json','{}')}</textarea></div>
+    <div class="field"><label>额外环境变量 JSON</label><textarea id="tEnv">${v('env_json','{}')}</textarea></div>
+  </div>
+  <div class="checkline"><input type="checkbox" id="tPersist" ${t.persist_home!==false?'checked':''}> <label for="tPersist">持久化 /home/ubuntu（数据卷 / PVC）</label></div>
+  <div class="field"><label>允许使用的用户组（留空表示所有人）</label><select id="tGroups" multiple size="4">${GROUPS.map(g=>`<option value="${esc(g.id)}" ${(t._groups||[]).includes(g.id)?'selected':''}>${esc(g.name)}</option>`).join('')}</select></div>
+  <div id="tError" class="alert"></div>
+  <div style="display:flex;gap:8px;margin-top:16px"><button class="btn primary" onclick="saveTemplate('${t.id||''}')">保存</button><button class="btn" onclick="closeModal()">取消</button></div>`;
+}
+async function editTemplate(t){
+  if(!GROUPS.length) await loadGroups();
+  let data = {_groups:[]};
+  if(t){ try{ const all=await api('/api/admin/templates'); const found=all.find(x=>x.template.id===t.id); if(found){data={...found.template,_groups:found.groups}} }catch{} }
+  openModal(templateForm(data));
+}
+async function saveTemplate(id){
+  const payload={
+    name:$('#tName').value.trim(),description:$('#tDescription').value.trim(),image:$('#tImage').value.trim(),
+    provider:$('#tProvider').value,cpu:parseFloat($('#tCpu').value),memory_mb:parseInt($('#tMemory').value),
+    shm_mb:parseInt($('#tShm').value),storage_gb:parseInt($('#tStorage').value),gpu:$('#tGpu').value==='1',
+    gpu_type:$('#tGpuType').value,packages:$('#tPackages').value,wallpaper:$('#tWallpaper').value.trim()||null,
+    timezone:$('#tTimezone').value.trim(),locale:$('#tLocale').value.trim(),resolution_w:parseInt($('#tRw').value)||0,
+    resolution_h:parseInt($('#tRh').value)||0,framerate:parseInt($('#tFps').value),idle_timeout_min:parseInt($('#tIdle').value),
+    network_mode:$('#tNetwork').value,egress_json:$('#tEgress').value.trim()||'[]',
+    selkies_json:$('#tSelkies').value.trim()||'{}',env_json:$('#tEnv').value.trim()||'{}',
+    persist_home:$('#tPersist').checked,groups:[...$('#tGroups').selectedOptions].map(o=>o.value)
+  };
+  const file=$('#tWallpaperFile').files[0];
+  try{
+    if(file){ const r=await fetch('/api/admin/wallpapers?name='+encodeURIComponent(file.name),{method:'POST',body:file,credentials:'same-origin'}); const d=await r.json(); if(!r.ok) throw new Error(d.error||'上传失败'); payload.wallpaper=d.name; }
+    await api('/api/admin/templates'+(id?'/'+id:''),{method:id?'PUT':'POST',body:JSON.stringify(payload)});
+    closeModal(); toast('模板已保存'); await loadTemplates(); await renderTemplates();
+  }catch(e){ const el=$('#tError'); el.textContent=e.message; el.style.display='block' }
+}
+async function deleteTemplate(id){ if(!confirm('删除模板？已创建的实例会一并删除。')) return;
+  try{ await api('/api/admin/templates/'+id,{method:'DELETE'}); toast('已删除'); await loadTemplates(); await renderTemplates() }catch(e){ toast(e.message,true) } }
+
+async function renderUsers(){
+  setTitle('用户管理','本地用户与 AD/LDAP 同步用户');
+  const users=await api('/api/admin/users'); await loadGroups();
+  $('#view').innerHTML=`<div class="toolbar"><button class="btn primary" onclick="editUser(null)">＋ 新建本地用户</button><span class="spacer"></span><button class="btn" onclick="syncLdap(this)">同步 LDAP 用户/组</button></div>
+  <div class="table-wrap"><table><thead><tr><th>用户</th><th>来源</th><th>邮箱</th><th>组</th><th>角色</th><th>状态</th><th>最近登录</th><th>操作</th></tr></thead><tbody>
+  ${users.map(u=>`<tr><td><b>${esc(u.username)}</b><div class="help">${esc(u.display_name)}</div></td>
+    <td>${u.source==='ldap'?'<span class="badge">AD/LDAP</span>':'<span class="badge">本地</span>'}</td>
+    <td>${esc(u.email||'—')}</td><td class="help">${esc((u.groups||[]).join(', ')||'—')}</td>
+    <td>${u.is_admin?'<span class="badge running">管理员</span>':'用户'}</td><td>${u.is_active?'启用':'<span style="color:var(--danger)">禁用</span>'}</td>
+    <td class="help">${esc(fmtTime(u.last_login_at))}</td>
+    <td><button class="btn small" onclick='editUser(${JSON.stringify(u).replace(/'/g,"&#39;")})' ${u.source==='ldap'?'disabled':''}>编辑</button>
+    <button class="btn small danger" onclick="deleteUser('${u.id}')" ${u.source==='ldap'?'disabled':''}>删除</button></td></tr>`).join('')}
+  </tbody></table></div>`;
+}
+async function editUser(u){
+  await loadGroups();
+  const isEdit=!!u; const name=u?.username||'';
+  openModal(`<div class="modal-head"><h3>${isEdit?'编辑用户':'新建本地用户'}</h3><button class="close" onclick="closeModal()">×</button></div>
+    <div class="row"><div class="field"><label>用户名</label><input id="uName" value="${esc(name)}" ${isEdit?'readonly':''}></div>
+    <div class="field"><label>显示名称</label><input id="uDisplay" value="${esc(u?.display_name||'')}"></div></div>
+    <div class="field"><label>邮箱</label><input id="uEmail" value="${esc(u?.email||'')}"></div>
+    <div class="field"><label>${isEdit?'新密码（留空不修改）':'密码'}</label><input id="uPassword" type="password" placeholder="至少 8 个字符"></div>
+    <div class="field"><label>用户组（逗号分隔名称）</label><input id="uGroups" value="${esc((u?.groups||[]).join(','))}"></div>
+    <div class="checkline"><input type="checkbox" id="uAdmin" ${u?.is_admin?'checked':''}> 管理员</div>
+    <div class="checkline"><input type="checkbox" id="uActive" ${u?.is_active!==false?'checked':''}> 启用账号</div>
+    <div style="display:flex;gap:8px;margin-top:14px"><button class="btn primary" onclick="saveUser('${u?.id||''}')">保存</button><button class="btn" onclick="closeModal()">取消</button></div>`);
+}
+async function saveUser(id){
+  const payload={username:$('#uName').value.trim(),display_name:$('#uDisplay').value.trim(),email:$('#uEmail').value.trim(),password:$('#uPassword').value||null,is_admin:$('#uAdmin').checked,is_active:$('#uActive').checked,groups:$('#uGroups').value.split(',').map(s=>s.trim()).filter(Boolean)};
+  try{ await api('/api/admin/users'+(id?'/'+id:''),{method:id?'PUT':'POST',body:JSON.stringify(payload)}); closeModal(); toast('用户已保存'); await renderUsers() }catch(e){ toast(e.message,true) }
+}
+async function deleteUser(id){ if(!confirm('删除该本地用户？其桌面实例会一并删除。'))return;
+  try{ await api('/api/admin/users/'+id,{method:'DELETE'}); toast('已删除'); await renderUsers() }catch(e){ toast(e.message,true) } }
+async function syncLdap(btn){ if(btn){btn.disabled=true;btn.innerHTML='<span class="loader"></span> 同步中'}
+  try{ const r=await api('/api/admin/ldap/sync',{method:'POST'}); toast(r.message||'同步完成'); await renderUsers() }catch(e){ toast(e.message,true) }finally{ if(btn){btn.disabled=false;btn.textContent='同步 LDAP 用户/组'} } }
+
+async function renderGroups(){
+  setTitle('用户组','用于模板授权与管理员映射');
+  await loadGroups();
+  $('#view').innerHTML=`<div class="table-wrap"><table><thead><tr><th>名称</th><th>来源</th><th>成员数</th><th>管理员组</th><th>创建时间</th></tr></thead><tbody>
+  ${GROUPS.map(g=>`<tr><td><b>${esc(g.name)}</b></td><td>${g.source==='ldap'?'AD/LDAP':'本地'}</td><td>${g.member_count}</td><td>${g.is_admin?'<span class="badge running">是</span>':'否'}</td><td class="help">${esc(fmtTime(g.created_at))}</td></tr>`).join('')}
+  </tbody></table></div>`;
+}
+
+async function renderSettings(){
+  setTitle('系统设置','提供程序、LDAP/AD 与安全参数');
+  const [s, providers] = await Promise.all([api('/api/admin/settings'), api('/api/admin/providers')]);
+  const val=k=>esc(s[k]??'');
+  const chk=k=>s[k]==='true'?'checked':'';
+  const pcard=p=>`<div class="pill"><span class="dot ${p.available?'ok':'bad'}"></span>${esc(p.provider)} ${esc(p.version||'')}</div><div class="help" style="margin-bottom:10px">${esc(p.message)}</div>`;
+  $('#view').innerHTML=`
+  <div class="panel"><h3>提供程序状态</h3>${providers.map(pcard).join('')}</div>
+  <div class="panel"><h3>基础设置</h3><div class="row">
+    <div class="field"><label>站点名称</label><input id="sSite" value="${val('site_name')}"></div>
+    <div class="field"><label>对外访问主机名 / IP</label><input id="sPublic" value="${val('public_host')}"></div>
+    <div class="field"><label>默认提供程序</label><select id="sProvider"><option value="docker" ${s.default_provider==='docker'?'selected':''}>Docker CE</option><option value="kubernetes" ${s.default_provider==='kubernetes'?'selected':''}>RKE2 / Kubernetes</option></select></div>
+    <div class="field"><label>默认空闲关机（分钟）</label><input id="sIdle" type="number" value="${val('idle_timeout_min')}"></div>
+  </div></div>
+  <div class="panel"><h3>Docker</h3><div class="row">
+    <div class="field"><label>docker 可执行文件</label><input id="sDockerBin" value="${val('docker_bin')}"></div>
+    <div class="field"><label>桌面基础用户名</label><input id="sBasicUser" value="${val('desktop_basic_user')}"></div>
+    <div class="checkline"><input type="checkbox" id="sStorageOpt" ${chk('docker_storage_opt')}> 启用 --storage-opt 磁盘配额（需要 overlay2 + XFS pquota）</div>
+  </div></div>
+  <div class="panel"><h3>RKE2 / Kubernetes</h3><div class="row">
+    <div class="field"><label>kubectl 可执行文件</label><input id="sKubectl" value="${val('kubectl_bin')}"></div>
+    <div class="field"><label>Kubeconfig 路径</label><input id="sKubeconfig" value="${val('kubeconfig')}" placeholder="/etc/rancher/rke2/rke2.yaml"></div>
+    <div class="field"><label>命名空间</label><input id="sNamespace" value="${val('kube_namespace')}"></div>
+    <div class="field"><label>PVC StorageClass（可选）</label><input id="sStorageClass" value="${val('kube_storage_class')}"></div>
+  </div></div>
+  <div class="panel"><h3>AD / LDAP</h3>
+    <div class="checkline"><input type="checkbox" id="sLdap" ${chk('ldap_enabled')}> 启用 LDAP/AD 登录与同步</div>
+    <div class="row">
+      <div class="field"><label>LDAP URL</label><input id="sLdapUrl" value="${val('ldap_url')}" placeholder="ldaps://dc.example.com:636"></div>
+      <div class="field"><label>Base DN</label><input id="sLdapBase" value="${val('ldap_base_dn')}" placeholder="DC=example,DC=com"></div>
+      <div class="field"><label>Bind DN</label><input id="sLdapBind" value="${val('ldap_bind_dn')}"></div>
+      <div class="field"><label>Bind 密码</label><input id="sLdapPass" type="password" value="${val('ldap_bind_password')}" placeholder="留空保持不变"></div>
+      <div class="field"><label>用户过滤器</label><input id="sLdapUserFilter" value="${val('ldap_user_filter')}"></div>
+      <div class="field"><label>组过滤器</label><input id="sLdapGroupFilter" value="${val('ldap_group_filter')}"></div>
+      <div class="field"><label>用户名属性</label><input id="sLdapUserAttr" value="${val('ldap_username_attr')}"></div>
+      <div class="field"><label>显示名属性</label><input id="sLdapDisplayAttr" value="${val('ldap_display_name_attr')}"></div>
+      <div class="field"><label>邮箱属性</label><input id="sLdapEmailAttr" value="${val('ldap_email_attr')}"></div>
+      <div class="field"><label>管理员组</label><input id="sLdapAdminGroup" value="${val('ldap_admin_group')}"></div>
+      <div class="field"><label>同步间隔（分钟）</label><input id="sLdapInterval" type="number" value="${val('ldap_sync_interval_min')}"></div>
+    </div>
+    <div class="checkline"><input type="checkbox" id="sLdapStartTls" ${chk('ldap_starttls')}> StartTLS</div>
+    <div class="checkline"><input type="checkbox" id="sLdapInsecure" ${chk('ldap_insecure')}> 跳过 LDAP TLS 证书校验（仅测试）</div>
+    <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" onclick="testLdap(this)">测试连接</button><button class="btn" onclick="syncLdap(this)">立即同步</button></div>
+  </div>
+  <button class="btn primary" onclick="saveSettings()">保存全部设置</button>`;
+}
+async function saveSettings(){
+  const payload={
+    site_name:$('#sSite').value, public_host:$('#sPublic').value, default_provider:$('#sProvider').value,
+    idle_timeout_min:$('#sIdle').value, docker_bin:$('#sDockerBin').value, desktop_basic_user:$('#sBasicUser').value,
+    docker_storage_opt:$('#sStorageOpt').checked, kubectl_bin:$('#sKubectl').value, kubeconfig:$('#sKubeconfig').value,
+    kube_namespace:$('#sNamespace').value, kube_storage_class:$('#sStorageClass').value,
+    ldap_enabled:$('#sLdap').checked, ldap_url:$('#sLdapUrl').value, ldap_base_dn:$('#sLdapBase').value,
+    ldap_bind_dn:$('#sLdapBind').value, ldap_bind_password:$('#sLdapPass').value, ldap_user_filter:$('#sLdapUserFilter').value,
+    ldap_group_filter:$('#sLdapGroupFilter').value, ldap_username_attr:$('#sLdapUserAttr').value,
+    ldap_display_name_attr:$('#sLdapDisplayAttr').value, ldap_email_attr:$('#sLdapEmailAttr').value,
+    ldap_admin_group:$('#sLdapAdminGroup').value, ldap_sync_interval_min:$('#sLdapInterval').value,
+    ldap_starttls:$('#sLdapStartTls').checked, ldap_insecure:$('#sLdapInsecure').checked
+  };
+  try{ await api('/api/admin/settings',{method:'PUT',body:JSON.stringify(payload)}); toast('设置已保存'); await renderSettings() }catch(e){ toast(e.message,true) }
+}
+async function testLdap(btn){ if(btn){btn.disabled=true;btn.innerHTML='<span class="loader"></span> 测试中'}
+  try{ const r=await api('/api/admin/ldap/test',{method:'POST'}); toast(r.message||'连接成功') }catch(e){ toast(e.message,true) }finally{ if(btn){btn.disabled=false;btn.textContent='测试连接'} } }
+
+async function renderAudit(){
+  setTitle('审计日志','登录、实例生命周期与设置变更');
+  const list=await api('/api/admin/audit?limit=300');
+  $('#view').innerHTML=`<div class="table-wrap"><table><thead><tr><th>时间</th><th>操作者</th><th>动作</th><th>目标</th><th>详情</th><th>IP</th></tr></thead><tbody>
+  ${list.map(a=>`<tr><td class="help">${esc(fmtTime(a.ts))}</td><td>${esc(a.actor)}</td><td><span class="mono">${esc(a.action)}</span></td><td class="mono">${esc(a.target)}</td><td class="help">${esc(a.detail)}</td><td class="mono">${esc(a.ip)}</td></tr>`).join('')}
+  </tbody></table></div>`;
+}
+
+function renderAccount(){
+  setTitle('账户设置','修改本地账户密码');
+  $('#view').innerHTML=`<div class="panel" style="max-width:560px">
+    <h3>${esc(ME.display_name||ME.username)}</h3>
+    <div class="kv"><span class="k">用户名</span><span>${esc(ME.username)}</span><span class="k">来源</span><span>${ME.source==='ldap'?'AD/LDAP':'本地'}</span><span class="k">角色</span><span>${ME.is_admin?'管理员':'普通用户'}</span><span class="k">用户组</span><span>${esc((ME.groups||[]).join(', ')||'—')}</span></div>
+    ${ME.source==='local'?`<hr style="border:none;border-top:1px solid var(--line);margin:18px 0">
+    <div class="field"><label>当前密码</label><input id="pCurrent" type="password"></div>
+    <div class="field"><label>新密码（至少 8 位）</label><input id="pNew" type="password"></div>
+    <button class="btn primary" onclick="changePassword()">修改密码</button>`:'<p class="help">AD/LDAP 用户请在目录服务中修改密码。</p>'}
+  </div>`;
+}
+async function changePassword(){
+  try{ await api('/api/auth/password',{method:'POST',body:JSON.stringify({current_password:$('#pCurrent').value,new_password:$('#pNew').value})}); toast('密码已修改'); $('#pCurrent').value='';$('#pNew').value='' }catch(e){ toast(e.message,true) }
+}
+
+function openModal(html){ $('#modalCard').innerHTML=html; $('#modal').classList.add('show') }
+function closeModal(){ $('#modal').classList.remove('show'); $('#modalCard').innerHTML='' }
+$('#modal').addEventListener('click',e=>{ if(e.target.id==='modal') closeModal() });
+
+$('#loginForm').addEventListener('submit',login);
+$$('#nav button').forEach(b=>b.addEventListener('click',()=>go(b.dataset.view)));
+
+(async function(){
+  try{ const meta=await fetch('/api/meta').then(r=>r.json()); $('#loginTitle').textContent=meta.site_name||'Selkies Cloud'; document.title=meta.site_name||'Selkies Cloud' }catch{}
+  try{ await boot() }catch{ showLogin() }
+})();
+</script>
+</body>
+</html>

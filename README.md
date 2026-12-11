@@ -1,0 +1,207 @@
+# Selkies Cloud
+
+基于 [selkies-project/selkies](https://github.com/selkies-project/selkies) 的自托管 Linux 容器桌面云。
+
+- **服务器端：** `selkies-Cloud`（Rust / Axum）——Web 控制台、AD/LDAP、模板、实例生命周期、HTTPS 自签证书、Docker CE 与 RKE2 调度、按实例的 TLS 反向代理、空闲自动关机。
+- **客户端：** [`selkies-Cloud-nsh`](https://github.com/Songxwn/selkies-Cloud-nsh)（Rust / NSH）——原生 WebView 外壳、本地回环 HTTP、TLS 隧道、桌面管理。
+
+> 项目在 GitHub Actions 中编译：服务器只构建 Linux `amd64` + `arm64`，客户端构建 Windows / macOS / Linux 全平台。本机不参与编译。
+
+---
+
+## 功能
+
+| 能力 | 实现 |
+| --- | --- |
+| 容器桌面 | 基于 Selkies 官方桌面镜像，WebSocket 传输，单端口 8080 |
+| 默认 HTTPS | 首次启动自动生成自签证书（`rcgen`），可替换为正式证书 |
+| 登录认证 | 本地账号 + AD/LDAP 绑定登录，JWT + HttpOnly Cookie |
+| 用户/组同步 | 定时/手动同步 LDAP 用户、组、`memberOf`/`member`/`memberUid` |
+| 实例权限 | 实例仅所有者与管理员可见；模板可选用户组 ACL |
+| 模板 | 镜像、CPU、内存、/dev/shm、存储、GPU、软件包、壁纸、时区、语言、分辨率、帧率、Selkies 环境变量、网络模式 |
+| 批量创建 | 模板 + 一键创建，可指定显示名与所有者 |
+| GPU | Docker：`--gpus all` 或 `/dev/dri`；RKE2：`nvidia.com/gpu` + `runtimeClassName: nvidia` |
+| 自助开机/重启/关机 | 用户在前台操作自己的桌面 |
+| 空闲关机 | 基于 WebSocket 活跃连接数与最近活动时间，默认 30 分钟 |
+| 资源限制 | CPU / 内存 / shm / 存储（Docker `--storage-opt` 可选；RKE2 使用 requests/limits + PVC） |
+| 网络隔离 | Docker `--internal` 网络；RKE2 每实例 NetworkPolicy，默认拒绝入站/出站，仅放行 DNS 与可选 CIDR 白名单 |
+| 审计 | 登录、实例生命周期、模板/用户/设置变更、LDAP 同步 |
+| 客户端 | 原生窗口、服务器配置、登录、桌面列表、开机/重启/关机、内嵌桌面会话 |
+
+## 架构
+
+```text
+Browser / NSH client
+        │  HTTPS (self-signed or real cert)
+        ▼
+┌──────────────────────────────────────────────┐
+│ selkies-Cloud (Rust)                         │
+│  :8443  Web UI + REST + JWT/LDAP             │
+│  :20000-40000  per-desktop TLS reverse proxy │
+│     ├─ HTTP  (Authorization injected)        │
+│     └─ WebSocket (Selkies stream)            │
+└───────────────┬──────────────────────────────┘
+                │ docker CLI / kubectl
+        ┌───────┴────────┐
+        ▼                ▼
+   Docker CE         RKE2 / Kubernetes
+   container          Pod + NetworkPolicy
+   Selkies :8080      Selkies :8080 (port-forward)
+```
+
+每个桌面实例由控制面分配一个独立 HTTPS 端口。访问时先校验短期票据，随后写入 `sc_desktop` Cookie，再把 HTTP/WebSocket 转发到容器内的 Selkies。这样：
+
+- 浏览器只面对控制面的证书，不需要再接受容器自签证书；
+- Selkies Basic Auth 由代理注入，用户不需要二次登录；
+- 空闲检测可以准确统计 WebSocket 连接；
+- RKE2 下通过 `kubectl port-forward` 访问 Pod，NetworkPolicy 仍然可以拒绝所有入站。
+
+## 快速开始（Docker CE）
+
+```bash
+git clone https://github.com/Songxwn/selkies-Cloud.git
+cd selkies-Cloud
+cp .env.example .env
+# 修改 SC_PUBLIC_HOST / SC_ADMIN_PASSWORD
+docker compose up -d --build
+```
+
+打开 `https://<服务器IP>:8443`，接受自签证书，使用 `admin` 和 `SC_ADMIN_PASSWORD` 登录。默认密码是 `admin`，生产环境必须修改。
+
+服务器需要能访问 Docker socket。`docker-compose.yml` 使用 host 网络，因此 8443 和 20000-40000 直接监听宿主机。
+
+### 使用 RKE2
+
+1. 在控制面安装 `kubectl`，或挂载 RKE2 的 kubeconfig：
+
+```yaml
+volumes:
+  - /etc/rancher/rke2/rke2.yaml:/etc/rancher/rke2/rke2.yaml:ro
+environment:
+  SC_KUBECONFIG: /etc/rancher/rke2/rke2.yaml
+```
+
+2. 在管理后台把某个模板的「提供程序」设为 `RKE2 / Kubernetes`。
+3. 选择网络模式：
+   - `open`：允许全部出网；
+   - `isolated`：默认拒绝全部入站/出站，仅放行 kube-system DNS；
+   - `allowlist`：在 `isolated` 基础上放行 `egress_json` 中的 CIDR/端口，例如：
+
+```json
+[
+  { "cidr": "10.0.0.0/8", "ports": [443, 80] },
+  { "cidr": "172.16.0.0/12", "ports": [5432] }
+]
+```
+
+注意：`allowlist` 只支持 RKE2/Kubernetes；Docker 无法按域名/CIDR 做可靠的出站白名单，选择该模式会拒绝创建。
+
+RKE2 需要可用的默认 StorageClass 来创建 10-20 GiB 的 `/home/ubuntu` PVC；也可在系统设置中填写 `kube_storage_class`。
+
+## 配置
+
+所有配置都可通过环境变量初始化，之后可在管理后台修改并存入 SQLite。
+
+| 环境变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `SC_DATA_DIR` | `./data` | 数据库、证书、壁纸目录 |
+| `SC_BIND` / `SC_PORT` | `0.0.0.0` / `8443` | 控制面监听地址 |
+| `SC_HTTP_PORT` | `0` | 可选 HTTP 端口，自动 308 跳转到 HTTPS |
+| `SC_PUBLIC_HOST` | `localhost` | 浏览器访问控制面使用的主机名/IP |
+| `SC_ADMIN_USER` / `SC_ADMIN_PASSWORD` | `admin` / `admin` | 首次启动创建的管理员 |
+| `SC_JWT_SECRET` | 自动生成 | JWT 密钥，留空则持久化到数据库 |
+| `SC_TLS_CERT` / `SC_TLS_KEY` | 自动生成 | 正式证书路径；不填则生成自签证书 |
+| `SC_TLS_SANS` | 主机名/localhost/127.0.0.1 | 自签证书额外 SAN，逗号分隔 |
+| `SC_DEFAULT_PROVIDER` | `docker` | `docker` / `kubernetes` |
+| `SC_DOCKER_BIN` | `docker` | Docker CLI |
+| `SC_DOCKER_STORAGE_OPT` | `false` | 是否启用 `--storage-opt size=NG`（要求 overlay2 + XFS pquota） |
+| `SC_KUBECTL_BIN` / `SC_KUBECONFIG` | `kubectl` / 空 | RKE2 访问方式 |
+| `SC_KUBE_NAMESPACE` | `selkies-cloud` | 实例 Pod 命名空间 |
+| `SC_PORT_START` / `SC_PORT_END` | `20000` / `40000` | 桌面代理端口范围 |
+
+`SC_PUBLIC_HOST` 只影响浏览器控制台返回的桌面 URL。NSH 客户端会用自己配置的服务器地址替换主机部分，所以服务器在 NAT 后也能使用。
+
+## AD / LDAP
+
+在「系统设置 → AD/LDAP」填写：
+
+- `LDAP URL`：`ldaps://dc.example.com:636` 或 `ldap://...` + StartTLS；
+- `Base DN`：`DC=example,DC=com`；
+- `Bind DN` / `Bind 密码`：用于搜索的服务账号；
+- 用户过滤器：AD 示例 `(&(objectClass=user)(sAMAccountName={username}))`，OpenLDAP 示例 `(&(objectClass=person)(uid={username}))`；
+- 组过滤器：AD `(objectClass=group)`，OpenLDAP `(objectClass=posixGroup)`；
+- 用户名/显示名/邮箱属性：AD 常用 `sAMAccountName` / `displayName` / `mail`；
+- 管理员组：`Domain Admins` 或 `CN=...` 的 CN 名称，多个用逗号分隔。
+
+保存后可点「测试连接」「立即同步」。后台每 N 分钟自动同步一次。同步会：
+
+- 创建/更新 LDAP 用户与组；
+- 将 LDAP 组映射到本地组，用于模板 ACL；
+- 管理员组成员自动获得管理员权限；
+- 目录中消失的用户会被停用（不会物理删除）。
+
+LDAP 密码以明文形式存放在 SQLite 中；生产环境请限制数据目录权限，或通过外部 secret 管理挂载。
+
+## 客户端（NSH）
+
+`selkies-Cloud-nsh` 采用 **Native Shell** 架构：
+
+- Rust + `wry`/`tao` 原生窗口，内嵌系统 WebView；
+- 本地 `127.0.0.1` 上运行一个 Axum 应用服务器，UI 不直接接触自签 HTTPS；
+- 所有 API 调用由 Rust `reqwest` 完成，可配置是否校验自签证书；
+- 打开桌面时启动**本地 TCP → 远端 TLS 隧道**，WebView 访问 `http://127.0.0.1:<随机端口>`，因此不需要在浏览器中接受容器/控制面证书；
+- 桌面在独立原生窗口中打开，管理窗口保留；
+- 配置保存在系统配置目录，不保存密码。
+
+## 构建
+
+### 服务器
+
+只构建 Linux：
+
+```bash
+cargo build --release
+```
+
+GitHub Actions：
+
+- `ubuntu-24.04` → `x86_64-unknown-linux-gnu`
+- `ubuntu-24.04-arm` → `aarch64-unknown-linux-gnu`
+- 多架构镜像推送到 `ghcr.io/<owner>/selkies-cloud`
+
+### 客户端
+
+```bash
+cargo build --release
+```
+
+Actions 矩阵：Windows x64、macOS x64/arm64、Linux x64/arm64。Linux 需要 `libwebkit2gtk-4.1-dev`、`libgtk-3-dev`、`libssl-dev`。
+
+## 安全说明
+
+- 首次启动务必修改 `SC_ADMIN_PASSWORD`；
+- 生产环境建议使用正式证书并设置 `SC_TLS_CERT` / `SC_TLS_KEY`；
+- 控制面需要挂载 Docker socket，等同于宿主机 root 权限，请只部署在受信主机；
+- 每个桌面 TLS 代理端口都要求有效票据/Cookie；票据默认 120 秒，Cookie 12 小时；
+- Selkies 容器使用非 root 用户（uid 1000）+ `no-new-privileges`；RKE2 额外启用 `seccompProfile: RuntimeDefault` 和 capability drop；
+- Docker 无法提供细粒度出站白名单；需要严格隔离时请使用 RKE2；
+- 审计日志默认保留在 SQLite 中，未实现自动轮转。
+
+## 目录
+
+```
+src/            Rust 服务器
+  provider.rs   Docker / RKE2 驱动
+  proxy.rs      每实例 TLS/HTTP/WebSocket 反向代理
+  auth.rs       JWT 与提取器
+  ldap.rs       AD/LDAP 登录与同步
+  instances.rs  生命周期、资源规格、空闲回收
+web/            内嵌管理 UI
+migrations.sql  SQLite schema
+Dockerfile      多阶段镜像
+docker-compose.yml
+```
+
+## License
+
+MIT. Selkies 本身为 MPL-2.0，桌面镜像与上游组件遵循其各自许可证。

@@ -1,0 +1,53 @@
+[package]
+name = "selkies-cloud"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Selkies Cloud - self-hosted Linux container desktop control plane"
+rust-version = "1.78"
+
+[[bin]]
+name = "selkies-cloud"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+argon2 = "0.5"
+axum = { version = "=0.8.8", features = ["ws"] }
+axum-server = { version = "0.7", features = ["tls-rustls"] }
+base64 = "0.22"
+bytes = "1"
+chrono = { version = "0.4", features = ["serde"] }
+futures-util = "0.3"
+hex = "0.4"
+hostname = "0.4"
+http = "1"
+include_dir = "0.7"
+jsonwebtoken = "9"
+ldap3 = { version = "0.11", default-features = false, features = ["tls-rustls"] }
+mime_guess = "2"
+password-hash = { version = "0.5", features = ["getrandom"] }
+rand = "0.8"
+rcgen = "0.13"
+r2d2 = "0.8"
+r2d2_sqlite = "0.25"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
+rusqlite = { version = "0.32", features = ["bundled", "chrono"] }
+rustls = "0.23"
+rustls-pemfile = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["full"] }
+tokio-tungstenite = { version = "0.28", features = ["connect"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["compression-gzip", "trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+url = "2"
+uuid = { version = "1", features = ["v4", "serde"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
