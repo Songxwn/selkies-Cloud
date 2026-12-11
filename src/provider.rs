@@ -978,23 +978,31 @@ impl Providers {
             "-n",
             &namespace,
             "port-forward",
+            "--address",
+            "127.0.0.1",
             &format!("pod/{pod}"),
-            &format!("127.0.0.1:{port}:8080"),
+            &format!("{port}:8080"),
         ])
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
         let child = cmd.spawn().context("starting kubectl port-forward")?;
+        tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+        let mut child = child;
+        if let Some(status) = child.try_wait()? {
+            let mut stderr = String::new();
+            if let Some(mut pipe) = child.stderr.take() {
+                use tokio::io::AsyncReadExt;
+                let _ = pipe.read_to_string(&mut stderr).await;
+            }
+            return Err(anyhow!(
+                "kubectl port-forward exited immediately: {status}: {}",
+                stderr.trim()
+            ));
+        }
         {
             let mut forwards = self.forwards.lock().await;
             forwards.insert(instance_id.to_string(), child);
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(800)).await;
-        let mut forwards = self.forwards.lock().await;
-        if let Some(child) = forwards.get_mut(instance_id) {
-            if let Some(status) = child.try_wait()? {
-                return Err(anyhow!("kubectl port-forward exited immediately: {status}"));
-            }
         }
         Ok(())
     }
