@@ -1,6 +1,6 @@
 use crate::config::Config;
 use crate::db::Db;
-use crate::models::{EgressRule, InstanceRecord, InstanceSpec, ProviderStatus};
+use crate::models::{InstanceRecord, InstanceSpec, ProviderStatus};
 use anyhow::{anyhow, Context};
 use base64::Engine;
 use serde_json::json;

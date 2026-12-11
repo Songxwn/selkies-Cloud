@@ -1,7 +1,7 @@
 use crate::auth::{
     clear_session_cookie, client_ip, issue_session, session_cookie, AdminUser, AuthUser,
 };
-use crate::db::{hash_password, verify_password, Db};
+use crate::db::{hash_password, verify_password};
 use crate::error::{AppError, AppResult};
 use crate::instances;
 use crate::ldap;
@@ -11,7 +11,7 @@ use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post, put};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{json, Value};

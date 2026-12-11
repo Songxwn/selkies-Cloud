@@ -206,9 +206,9 @@ pub async fn connect_instance(
     id: &str,
     ip: &str,
 ) -> AppResult<ConnectResponse> {
-    let mut inst = load_instance_authorized(state, user, id)?;
+    let inst = load_instance_authorized(state, user, id)?;
     if inst.status != "running" {
-        inst = start_instance(state, user, id, ip).await?;
+        start_instance(state, user, id, ip).await?;
     }
     let rec = state
         .db
