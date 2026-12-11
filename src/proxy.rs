@@ -259,7 +259,7 @@ async fn forward_http(ctx: ProxyCtx, req: Request<Body>, path: String) -> Respon
             .status(StatusCode::BAD_GATEWAY)
             .header(header::CONTENT_TYPE, "text/plain; charset=utf-8")
             .body(Body::from(format!("Desktop is not reachable yet: {e}")))
-            .unwrap_or_else(|_| StatusCode::BAD_GATEWAY.into_response()),
+            .unwrap_or_else(|_| StatusCode::BAD_GATEWAY.into_response())
         }
     }
 }
