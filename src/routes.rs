@@ -553,6 +553,8 @@ async fn admin_update_settings(
         "acme_email",
         "acme_staging",
         "acme_http_port",
+        "acme_directory",
+        "acme_insecure",
     ];
     for (key, value) in input {
         if !allowed.contains(&key.as_str()) {

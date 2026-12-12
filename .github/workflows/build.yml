@@ -242,6 +242,41 @@ jobs:
             | jq -e '.username == "alice" and .source == "ldap"'
           docker rm -f smoke-ldap >/dev/null
           echo "LDAP smoke test passed"
+      - name: Exercise ACME certificate acquisition
+        run: |
+          set -e
+          docker run -d --name smoke-pebble -p 14000:14000 \
+            -e PEBBLE_VA_ALWAYS_VALID=1 \
+            -e PEBBLE_VA_NOSLEEP=1 \
+            letsencrypt/pebble:latest
+          for i in $(seq 1 60); do
+            if curl -fsSk -o /dev/null https://127.0.0.1:14000/dir; then break; fi
+            sleep 1
+          done
+          SC_DATA_DIR=acme-data SC_BIND=127.0.0.1 SC_PORT=18446 \
+            SC_ADMIN_PASSWORD=acme-smoke-password \
+            SC_ACME_ENABLED=true SC_ACME_DOMAINS=cloud.test \
+            SC_ACME_DIRECTORY=https://127.0.0.1:14000/dir \
+            SC_ACME_INSECURE=true SC_ACME_HTTP_PORT=5002 \
+            SC_ACME_STAGING=false \
+            nohup ./selkies-cloud-linux-amd64 >acme.log 2>&1 &
+          echo $! > acme.pid
+          ok=0
+          for i in $(seq 1 90); do
+            if curl -fsSk -o /dev/null https://127.0.0.1:18446/api/health; then ok=1; break; fi
+            sleep 1
+          done
+          if [ "$ok" != "1" ]; then
+            echo "ACME-enabled server did not start" >&2
+            tail -100 acme.log || true
+            docker logs smoke-pebble || true
+            exit 1
+          fi
+          echo | openssl s_client -connect 127.0.0.1:18446 -servername cloud.test 2>/dev/null \
+            | openssl x509 -noout -issuer | grep -qi pebble
+          kill "$(cat acme.pid)" || true
+          docker rm -f smoke-pebble >/dev/null
+          echo "ACME smoke test passed"
       - name: Server log
         if: always()
         run: cat server.log || true

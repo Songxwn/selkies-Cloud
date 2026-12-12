@@ -498,8 +498,10 @@ async function renderSettings(){
       <div class="field"><label>域名（逗号分隔，留空使用对外主机名）</label><input id="sAcmeDomains" value="${val('acme_domains')}" placeholder="cloud.example.com"></div>
       <div class="field"><label>联系邮箱</label><input id="sAcmeEmail" value="${val('acme_email')}" placeholder="admin@example.com"></div>
       <div class="field"><label>HTTP-01 监听端口</label><input id="sAcmePort" type="number" value="${val('acme_http_port')}"></div>
+      <div class="field"><label>ACME Directory（可选）</label><input id="sAcmeDirectory" value="${val('acme_directory')}" placeholder="https://acme-v02.api.letsencrypt.org/directory"></div>
     </div>
     <div class="checkline"><input type="checkbox" id="sAcmeStaging" ${chk('acme_staging')}> 使用 Let's Encrypt Staging（测试环境，正式部署请取消）</div>
+    <div class="checkline"><input type="checkbox" id="sAcmeInsecure" ${chk('acme_insecure')}> 跳过 ACME API TLS 校验（仅私有 CA / 测试环境）</div>
     <p class="help">域名必须解析到本机，公网 80 端口可达；保存后重启服务生效。启用后将优先使用 ACME 证书，失败时回退到自签证书。若设置了 SC_TLS_CERT/SC_TLS_KEY，则优先使用手工证书。</p>
   </div>
   <div class="panel"><h3>AD / LDAP</h3>
@@ -539,7 +541,8 @@ async function saveSettings(){
     ldap_starttls:$('#sLdapStartTls').checked, ldap_insecure:$('#sLdapInsecure').checked,
     acme_enabled:$('#sAcme').checked, acme_domains:$('#sAcmeDomains').value.trim(),
     acme_email:$('#sAcmeEmail').value.trim(), acme_http_port:$('#sAcmePort').value,
-    acme_staging:$('#sAcmeStaging').checked
+    acme_directory:$('#sAcmeDirectory').value.trim(), acme_staging:$('#sAcmeStaging').checked,
+    acme_insecure:$('#sAcmeInsecure').checked
   };
   try{ await api('/api/admin/settings',{method:'PUT',body:JSON.stringify(payload)}); toast('设置已保存'); await renderSettings() }catch(e){ toast(e.message,true) }
 }

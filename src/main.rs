@@ -271,6 +271,14 @@ fn seed_settings(cfg: &Config, db: &Db) -> anyhow::Result<()> {
             "acme_http_port",
             std::env::var("SC_ACME_HTTP_PORT").unwrap_or_else(|_| "80".into()),
         ),
+        (
+            "acme_directory",
+            std::env::var("SC_ACME_DIRECTORY").unwrap_or_default(),
+        ),
+        (
+            "acme_insecure",
+            std::env::var("SC_ACME_INSECURE").unwrap_or_else(|_| "false".into()),
+        ),
     ];
     for (k, v) in defaults {
         db.seed_setting(k, &v)?;

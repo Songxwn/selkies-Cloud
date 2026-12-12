@@ -160,6 +160,8 @@ SC_ACME_HTTP_PORT=80
 | `SC_ACME_EMAIL` | 空 | ACME 联系邮箱 |
 | `SC_ACME_STAGING` | `true` | 使用 Let's Encrypt Staging；正式部署设为 `false` |
 | `SC_ACME_HTTP_PORT` | `80` | HTTP-01 challenge 监听端口 |
+| `SC_ACME_DIRECTORY` | 空 | 自定义 ACME Directory（私有 CA / Pebble）；留空使用 Let's Encrypt |
+| `SC_ACME_INSECURE` | `false` | 跳过 ACME API 的 TLS 校验；仅私有 CA/测试环境 |
 | `SC_DEFAULT_PROVIDER` | `docker` | `docker` / `kubernetes` |
 | `SC_DOCKER_BIN` | `docker` | Docker CLI |
 | `SC_DOCKER_STORAGE_OPT` | `false` | 是否启用 `--storage-opt size=NG`（要求 overlay2 + XFS pquota） |

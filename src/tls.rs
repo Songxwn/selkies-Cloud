@@ -6,6 +6,9 @@ use axum::Router;
 use axum_server::tls_rustls::RustlsConfig;
 use rustls_acme::caches::DirCache;
 use rustls_acme::{AcmeConfig, EventOk, UseChallenge};
+use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
+use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+use rustls::{DigitallySignedStruct, RootCertStore, SignatureScheme};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -95,6 +98,8 @@ async fn acme_config(cfg: &Config, db: &Db) -> anyhow::Result<RustlsConfig> {
     }
     let email = db.setting("acme_email", "");
     let staging = db.setting_bool("acme_staging", true);
+    let directory = db.setting("acme_directory", "");
+    let insecure = db.setting_bool("acme_insecure", false);
     let http_port = db
         .setting_i64("acme_http_port", 80)
         .clamp(1, 65535) as u16;
@@ -108,10 +113,15 @@ async fn acme_config(cfg: &Config, db: &Db) -> anyhow::Result<RustlsConfig> {
         "starting ACME HTTP-01 certificate acquisition"
     );
 
-    let mut builder = AcmeConfig::new(domains.clone())
+    let client_config = acme_client_config(insecure)?;
+    let mut builder = AcmeConfig::new_with_client_config(domains.clone(), client_config)
         .cache_option(Some(DirCache::new(cache_dir)))
-        .directory_lets_encrypt(!staging)
         .challenge_type(UseChallenge::Http01);
+    builder = if directory.trim().is_empty() {
+        builder.directory_lets_encrypt(!staging)
+    } else {
+        builder.directory(directory.trim())
+    };
     if !email.trim().is_empty() {
         builder = builder.contact(vec![format!("mailto:{}", email.trim())]);
     }
@@ -197,6 +207,62 @@ fn normalize_domain(raw: &str) -> String {
         }
     }
     host.to_ascii_lowercase()
+}
+
+fn acme_client_config(insecure: bool) -> anyhow::Result<Arc<rustls::ClientConfig>> {
+    let config = if insecure {
+        rustls::ClientConfig::builder()
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(NoCertificateVerification))
+            .with_no_client_auth()
+    } else {
+        let mut roots = RootCertStore::empty();
+        roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        rustls::ClientConfig::builder()
+            .with_root_certificates(roots)
+            .with_no_client_auth()
+    };
+    Ok(Arc::new(config))
+}
+
+#[derive(Debug)]
+struct NoCertificateVerification;
+
+impl ServerCertVerifier for NoCertificateVerification {
+    fn verify_server_cert(
+        &self,
+        _end_entity: &CertificateDer<'_>,
+        _intermediates: &[CertificateDer<'_>],
+        _server_name: &ServerName<'_>,
+        _ocsp_response: &[u8],
+        _now: UnixTime,
+    ) -> Result<ServerCertVerified, rustls::Error> {
+        Ok(ServerCertVerified::assertion())
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        _message: &[u8],
+        _cert: &CertificateDer<'_>,
+        _dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        Ok(HandshakeSignatureValid::assertion())
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        _message: &[u8],
+        _cert: &CertificateDer<'_>,
+        _dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        Ok(HandshakeSignatureValid::assertion())
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        rustls::crypto::ring::default_provider()
+            .signature_verification_algorithms
+            .supported_schemes()
+    }
 }
 
 #[allow(dead_code)]
