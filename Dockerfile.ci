@@ -24,7 +24,7 @@ ENV SC_DATA_DIR=/var/lib/selkies-cloud \
 RUN mkdir -p /var/lib/selkies-cloud
 VOLUME ["/var/lib/selkies-cloud"]
 
-EXPOSE 8443 20000-40000
+EXPOSE 8443
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD curl -fsSk -o /dev/null "https://127.0.0.1:${SC_PORT}/api/health" || exit 1

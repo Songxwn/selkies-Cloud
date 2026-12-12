@@ -52,8 +52,12 @@ pub async fn create_instance(
             )
         });
     let access_token = random_token(24);
-    let host_port = allocate_port(state, &[])?;
-    let upstream_port = allocate_port(state, &[host_port])?;
+    let host_port = 0;
+    let upstream_port = if matches!(template.provider.as_str(), "kubernetes" | "rke2") {
+        allocate_port(state, &[])?
+    } else {
+        0
+    };
     let spec = build_spec(state, &template, &owner, &id, &name, &access_token)?;
     let now = chrono::Utc::now().to_rfc3339();
 
@@ -108,7 +112,6 @@ pub async fn start_instance(state: &AppState, user: &User, id: &str, ip: &str) -
     let rec = load_record_authorized(state, user, id)?;
     let spec = parse_spec(&rec)?;
     if rec.status == "running" {
-        ensure_proxy(state, &rec, rec.host_port.unwrap_or(0)).await?;
         return get_instance_for(state, id)
             .map_err(|e| AppError::Internal(e.to_string()))?
             .ok_or_else(|| AppError::NotFound("instance not found".into()));
@@ -141,15 +144,14 @@ pub async fn restart_instance(
 ) -> AppResult<Instance> {
     let rec = load_record_authorized(state, user, id)?;
     let spec = parse_spec(&rec)?;
-    state.proxies.stop(&rec.id).await;
     state.activity.forget(&rec.id).await;
     state
         .db
         .update_instance_status(&rec.id, "restarting", None)?;
-    let host_port = rec.host_port.unwrap_or_else(|| allocate_port(state, &[]).unwrap_or(20000));
+    let host_port = 0;
     let upstream_port = rec
         .upstream_port
-        .unwrap_or_else(|| allocate_port(state, &[host_port]).unwrap_or(20001));
+        .unwrap_or_else(|| allocate_port(state, &[]).unwrap_or(20001));
     let runtime = state
         .providers
         .restart(&rec, &spec, host_port, upstream_port)
@@ -174,12 +176,6 @@ pub async fn restart_instance(
         .db
         .mark_started(&rec.id)
         .map_err(|e| AppError::Internal(e.to_string()))?;
-    let rec2 = state
-        .db
-        .get_instance_record(&rec.id)
-        .map_err(|e| AppError::Internal(e.to_string()))?
-        .ok_or_else(|| AppError::NotFound("instance not found".into()))?;
-    ensure_proxy(state, &rec2, runtime.host_port).await?;
     state
         .db
         .audit(&user.username, "instance.restart", id, "", ip);
@@ -190,7 +186,6 @@ pub async fn restart_instance(
 
 pub async fn delete_instance(state: &AppState, user: &User, id: &str, ip: &str) -> AppResult<()> {
     let rec = load_record_authorized(state, user, id)?;
-    state.proxies.stop(&rec.id).await;
     state.activity.forget(&rec.id).await;
     let _ = state.providers.remove(&rec).await;
     state.db.delete_instance_record(&rec.id)?;
@@ -210,17 +205,13 @@ pub async fn connect_instance(
     if inst.status != "running" {
         start_instance(state, user, id, ip).await?;
     }
-    let rec = state
+    let _rec = state
         .db
         .get_instance_record(id)?
         .ok_or_else(|| AppError::NotFound("instance not found".into()))?;
-    let host_port = rec
-        .host_port
-        .ok_or_else(|| AppError::Internal("instance has no proxy port".into()))?;
-    ensure_proxy(state, &rec, host_port).await?;
     let ticket = issue_desktop_ticket(&user.id, &user.username, id, &state.jwt_secret, 120)?;
     let host = public_host(state);
-    let url = format!("https://{host}:{host_port}/?ticket={ticket}");
+    let url = format!("https://{host}:{}/d/{id}/?ticket={ticket}", state.cfg.port);
     state
         .db
         .touch_instance(id)
@@ -244,12 +235,10 @@ async fn start_inner(
         .db
         .update_instance_status(&rec.id, "starting", None)
         .map_err(|e| AppError::Internal(e.to_string()))?;
-    let host_port = rec
-        .host_port
-        .unwrap_or_else(|| allocate_port(state, &[]).unwrap_or(20000));
+    let host_port = 0;
     let upstream_port = rec
         .upstream_port
-        .unwrap_or_else(|| allocate_port(state, &[host_port]).unwrap_or(20001));
+        .unwrap_or_else(|| allocate_port(state, &[]).unwrap_or(20001));
     let runtime = if creating {
         state
             .providers
@@ -281,17 +270,10 @@ async fn start_inner(
         .db
         .mark_started(&rec.id)
         .map_err(|e| AppError::Internal(e.to_string()))?;
-    let updated = state
-        .db
-        .get_instance_record(&rec.id)
-        .map_err(|e| AppError::Internal(e.to_string()))?
-        .ok_or_else(|| AppError::NotFound("instance not found".into()))?;
-    ensure_proxy(state, &updated, runtime.host_port).await?;
     Ok(())
 }
 
 async fn stop_inner(state: &AppState, rec: &InstanceRecord) -> AppResult<()> {
-    state.proxies.stop(&rec.id).await;
     state.activity.forget(&rec.id).await;
     state
         .db
@@ -308,25 +290,6 @@ async fn stop_inner(state: &AppState, rec: &InstanceRecord) -> AppResult<()> {
         .mark_stopped(&rec.id, "stopped")
         .map_err(|e| AppError::Internal(e.to_string()))?;
     Ok(())
-}
-
-async fn ensure_proxy(state: &AppState, rec: &InstanceRecord, host_port: u16) -> AppResult<()> {
-    if host_port == 0 {
-        return Err(AppError::Internal("invalid desktop proxy port".into()));
-    }
-    state
-        .proxies
-        .ensure(
-            rec,
-            state.tls.clone(),
-            state.jwt_secret.clone(),
-            state.db.clone(),
-            state.activity.clone(),
-            &state.cfg.bind,
-            host_port,
-        )
-        .await
-        .map_err(|e| AppError::Internal(format!("starting desktop proxy: {e}")))
 }
 
 pub async fn recover_running(state: &AppState) {
@@ -365,12 +328,6 @@ pub async fn recover_running(state: &AppState) {
                     Some(runtime.host_port),
                     runtime.upstream_port,
                 );
-                let updated = state.db.get_instance_record(&rec.id).ok().flatten();
-                if let Some(updated) = updated {
-                    if let Err(e) = ensure_proxy(state, &updated, runtime.host_port).await {
-                        tracing::warn!(instance = %rec.id, error = %e, "could not restore desktop proxy");
-                    }
-                }
             }
             Err(e) => {
                 tracing::warn!(instance = %rec.id, error = %e, "could not resume instance");
@@ -455,10 +412,8 @@ pub fn get_instance_for(state: &AppState, id: &str) -> anyhow::Result<Option<Ins
         return Ok(None);
     };
     if inst.status == "running" {
-        if let Some(port) = state.db.get_instance_record(id)?.and_then(|r| r.host_port) {
-            let host = public_host(state);
-            inst.connect_url = Some(format!("https://{host}:{port}/"));
-        }
+        let host = public_host(state);
+        inst.connect_url = Some(format!("https://{host}:{}/d/{}/", state.cfg.port, inst.id));
     }
     Ok(Some(inst))
 }
@@ -530,6 +485,7 @@ fn build_spec(
     let core = [
         ("SELKIES_ENABLE_HTTPS", "false".to_string()),
         ("SELKIES_PORT", "8080".to_string()),
+        ("SELKIES_SUBFOLDER", format!("/d/{instance_id}/")),
         ("SELKIES_MODE", "websockets".to_string()),
         ("SELKIES_ENABLE_DUAL_MODE", "false".to_string()),
         ("SELKIES_ENABLE_INTERNAL_TURN", "false".to_string()),

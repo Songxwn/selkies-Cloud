@@ -1,7 +1,6 @@
 use crate::config::Config;
 use crate::db::Db;
 use crate::provider::Providers;
-use crate::proxy::ProxyManager;
 use axum_server::tls_rustls::RustlsConfig;
 use chrono::{DateTime, Utc};
 use std::collections::HashMap;
@@ -15,9 +14,9 @@ pub struct AppState {
     pub db: Db,
     pub jwt_secret: Arc<Vec<u8>>,
     pub providers: Arc<Providers>,
-    pub proxies: Arc<ProxyManager>,
     pub activity: Arc<ActivityTracker>,
     pub tls: RustlsConfig,
+    pub gateway_http: reqwest::Client,
     pub started_at: DateTime<Utc>,
 }
 

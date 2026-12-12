@@ -4,8 +4,8 @@
 
 `selkies-cloud` is a single Rust binary with an embedded web UI. It owns:
 
-1. **Control plane HTTP(S)** on `:8443` (default) — REST API, login, admin UI, and per-user desktop listing.
-2. **Per-desktop TLS proxy** on a port from `SC_PORT_START..SC_PORT_END` (default 20000-40000). Each running instance gets one stable port.
+1. **Control plane HTTP(S)** on `:8443` (default) — REST API, login, admin UI, per-user desktop listing, and the single desktop web gateway.
+2. **Web gateway** — all desktops live under `/d/<instance-id>/` on the same port.
 3. **Scheduler** — talks to Docker Engine through the `docker` CLI, or to RKE2 through `kubectl`.
 4. **Reaper** — every 30 seconds checks active WebSocket sessions and stops desktops idle past their template timeout.
 5. **Directory sync** — periodic AD/LDAP import.
@@ -13,30 +13,31 @@
 ```
 Browser / NSH
    │
-   ├─ :8443  UI + REST + cookies/JWT
-   │
-   └─ :20xxx  one TLS listener per desktop
-          ├─ validates sc_desktop JWT / one-time ticket
-          ├─ injects Selkies Basic Auth
-          ├─ forwards HTTP with reqwest
-          └─ forwards WebSocket with tokio-tungstenite
-                    │
-                    ▼
-             Selkies :8080 (plain HTTP inside the container)
+   └─ :8443  UI + REST + cookies/JWT
+        │
+        └─ /d/<id>/  single web gateway
+             ├─ validates sc_d_<id> JWT / one-time ticket
+             ├─ injects Selkies Basic Auth
+             ├─ forwards HTTP with reqwest
+             └─ forwards WebSocket with tokio-tungstenite
+                       │
+                       ▼
+                Selkies :8080 (plain HTTP inside the container,
+                started with SELKIES_SUBFOLDER=/d/<id>/)
 ```
 
-### Why a port per desktop?
+### Why a subfolder gateway?
 
-The Selkies web client uses root-relative URLs (`/api/...`, WebSocket paths). Serving many desktops under path prefixes would require rewriting upstream HTML/JS and WebSocket paths. A dedicated port keeps the upstream protocol untouched and works with Selkies' own client.
+Selkies supports a deployment subfolder (`SELKIES_SUBFOLDER`); its client derives the prefix from the document path, so all assets, API calls, and WebSockets stay under `/d/<id>/`. The gateway forwards the path unchanged, and one HTTPS listener serves every desktop.
 
 A short-lived signed ticket is accepted only on the first request:
 
 1. `/api/instances/:id/connect` issues a 120-second JWT (`kind=desktop`, `ins=<id>`).
-2. The browser opens `https://host:<port>/?ticket=...`.
-3. The proxy validates it, sets an HttpOnly `sc_desktop` cookie (12 hours), and redirects to `/`.
+2. The browser opens `https://host:8443/d/<id>/?ticket=...`.
+3. The gateway validates it, sets an HttpOnly, path-scoped `sc_d_<id>` cookie (12 hours), and redirects to `/d/<id>/`.
 4. All subsequent HTTP and WebSocket requests use the cookie.
 
-Cookie names are shared across ports on the same host, but every token is bound to an instance id, so a cookie from desktop A is rejected by desktop B.
+Every token is bound to an instance id, and the cookie is scoped to `/d/<id>/`, so desktops cannot read each other's session cookie.
 
 ### WebSocket activity and idle shutdown
 

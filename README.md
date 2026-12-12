@@ -51,9 +51,9 @@ Browser / NSH client
 ┌──────────────────────────────────────────────┐
 │ selkies-Cloud (Rust)                         │
 │  :8443  Web UI + REST + JWT/LDAP             │
-│  :20000-40000  per-desktop TLS reverse proxy │
-│     ├─ HTTP  (Authorization injected)        │
-│     └─ WebSocket (Selkies stream)            │
+│         /d/<instance-id>/  web gateway       │
+│           ├─ HTTP  (Authorization injected)  │
+│           └─ WebSocket (Selkies stream)      │
 └───────────────┬──────────────────────────────┘
                 │ docker CLI / kubectl
         ┌───────┴────────┐
@@ -63,8 +63,9 @@ Browser / NSH client
    Selkies :8080      Selkies :8080 (port-forward)
 ```
 
-每个桌面实例由控制面分配一个独立 HTTPS 端口。访问时先校验短期票据，随后写入 `sc_desktop` Cookie，再把 HTTP/WebSocket 转发到容器内的 Selkies。这样：
+所有桌面都通过同一个 `8443` Web 网关访问，路径为 `/d/<instance-id>/`。容器内的 Selkies 启动时设置 `SELKIES_SUBFOLDER=/d/<instance-id>/`，因此它自己生成的 API、静态资源和 WebSocket 都带同一前缀。访问时先校验短期票据，随后写入实例专属 Cookie，再把 HTTP/WebSocket 转发到容器内的 Selkies。这样：
 
+- 只需要开放一个 HTTPS 端口，不再需要每个容器一个端口；
 - 浏览器只面对控制面的证书，不需要再接受容器自签证书；
 - Selkies Basic Auth 由代理注入，用户不需要二次登录；
 - 空闲检测可以准确统计 WebSocket 连接；
@@ -82,7 +83,7 @@ docker compose up -d --build
 
 打开 `https://<服务器IP>:8443`，接受自签证书，使用 `admin` 和 `SC_ADMIN_PASSWORD` 登录。默认密码是 `admin`，生产环境必须修改。
 
-服务器需要能访问 Docker socket。`docker-compose.yml` 使用 host 网络，因此 8443 和 20000-40000 直接监听宿主机。
+服务器需要能访问 Docker socket。`docker-compose.yml` 使用 host 网络，8443 直接监听宿主机；所有桌面都通过该端口的 `/d/<id>/` 网关访问。
 
 ### 使用 RKE2
 
@@ -132,7 +133,7 @@ SC_ACME_STAGING=false   # 正式证书；测试时保持 true
 SC_ACME_HTTP_PORT=80
 ```
 
-保存后重启容器。首次签发通常需要数秒到一分钟；证书缓存在 `$SC_DATA_DIR/acme`，之后自动续期。控制面 8443 和所有桌面代理端口共用同一张证书。
+保存后重启容器。首次签发通常需要数秒到一分钟；证书缓存在 `$SC_DATA_DIR/acme`，之后自动续期。控制面 Web 网关和所有桌面路径共用同一张证书。
 
 优先级：
 
@@ -169,7 +170,7 @@ SC_ACME_HTTP_PORT=80
 | `proxy_sidecar_image`（后台设置） | `alpine/socat:latest` | Docker 隔离网络的转发网关镜像 |
 | `SC_KUBECTL_BIN` / `SC_KUBECONFIG` | `kubectl` / 空 | RKE2 访问方式 |
 | `SC_KUBE_NAMESPACE` | `selkies-cloud` | 实例 Pod 命名空间 |
-| `SC_PORT_START` / `SC_PORT_END` | `20000` / `40000` | 桌面代理端口范围 |
+| `SC_PORT_START` / `SC_PORT_END` | `20000` / `40000` | 仅 RKE2 port-forward 内部端口范围；不再对用户暴露 |
 
 `SC_PUBLIC_HOST` 只影响浏览器控制台返回的桌面 URL。NSH 客户端会用自己配置的服务器地址替换主机部分，所以服务器在 NAT 后也能使用。
 
@@ -236,8 +237,8 @@ Actions 矩阵：Windows x64、macOS x64/arm64、Linux x64/arm64。Linux 需要 
 - 首次启动务必修改 `SC_ADMIN_PASSWORD`；
 - 生产环境建议使用正式证书并设置 `SC_TLS_CERT` / `SC_TLS_KEY`；
 - 控制面需要挂载 Docker socket，等同于宿主机 root 权限，请只部署在受信主机；
-- 每个桌面 TLS 代理端口都要求有效票据/Cookie；票据默认 120 秒，Cookie 12 小时；
-- Selkies 容器使用非 root 用户（uid 1000）+ `no-new-privileges`；RKE2 额外启用 `seccompProfile: RuntimeDefault` 和 capability drop；
+- 每个桌面路径 `/d/<id>/` 都要求有效票据/Cookie；票据默认 120 秒，Cookie 12 小时；
+- Selkies 容器使用非 root 用户（uid 1000）；RKE2 额外启用 `seccompProfile: RuntimeDefault`；
 - Docker 无法提供细粒度出站白名单；需要严格隔离时请使用 RKE2；
 - 审计日志默认保留在 SQLite 中，未实现自动轮转。
 

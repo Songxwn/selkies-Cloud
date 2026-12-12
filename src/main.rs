@@ -2,11 +2,11 @@ mod auth;
 mod config;
 mod db;
 mod error;
+mod gateway;
 mod instances;
 mod ldap;
 mod models;
 mod provider;
-mod proxy;
 mod routes;
 mod state;
 mod tls;
@@ -18,7 +18,7 @@ use crate::state::AppState;
 use axum::extract::State;
 use axum::http::{header, HeaderMap, StatusCode, Uri};
 use axum::response::{Html, IntoResponse, Redirect, Response};
-use axum::routing::get;
+use axum::routing::{any, get};
 use axum::Router;
 use include_dir::{include_dir, Dir};
 use std::net::SocketAddr;
@@ -66,16 +66,20 @@ async fn main() -> anyhow::Result<()> {
 
     let tls_config = tls::load_config(&cfg, &db).await?;
     let providers = Arc::new(provider::Providers::new(cfg.clone(), db.clone()));
-    let proxies = Arc::new(proxy::ProxyManager::new());
     let activity = Arc::new(state::ActivityTracker::default());
+    let gateway_http = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(5))
+        .redirect(reqwest::redirect::Policy::none())
+        .no_proxy()
+        .build()?;
     let state = AppState {
         cfg: cfg.clone(),
         db: db.clone(),
         jwt_secret: Arc::new(jwt_secret.into_bytes()),
         providers: providers.clone(),
-        proxies,
         activity: activity.clone(),
         tls: tls_config.clone(),
+        gateway_http,
         started_at: chrono::Utc::now(),
     };
 
@@ -97,6 +101,9 @@ async fn main() -> anyhow::Result<()> {
     let app = routes::router()
         .route("/", get(index))
         .route("/favicon.svg", get(favicon))
+        .route("/d", get(desktop_redirect))
+        .route("/d/", get(desktop_redirect))
+        .route("/d/{*rest}", any(gateway::handler))
         .fallback(get(static_fallback))
         .with_state(state.clone());
 
@@ -146,7 +153,6 @@ async fn main() -> anyhow::Result<()> {
         .serve(app.into_make_service())
         .await?;
 
-    state.proxies.stop_all().await;
     Ok(())
 }
 
@@ -155,6 +161,10 @@ async fn index() -> Response {
         Some(file) => Html(file.contents_utf8().unwrap_or("").to_string()).into_response(),
         None => (StatusCode::NOT_FOUND, "web/index.html missing").into_response(),
     }
+}
+
+async fn desktop_redirect() -> Redirect {
+    Redirect::to("/")
 }
 
 async fn favicon() -> Response {

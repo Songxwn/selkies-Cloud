@@ -180,3 +180,10 @@ pub fn desktop_cookie(token: &str, ttl_secs: u64) -> String {
     // A Secure cookie would not be stored/sent by that local WebView.
     format!("sc_desktop={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={ttl_secs}")
 }
+
+pub fn desktop_cookie_named(name: &str, token: &str, path: &str, ttl_secs: u64) -> String {
+    // No `Secure`: the NSH desktop tunnel reaches the WebView over
+    // http://127.0.0.1, where a Secure cookie would be dropped. The remote
+    // control plane itself only serves HTTPS.
+    format!("{name}={token}; Path={path}; HttpOnly; SameSite=Lax; Max-Age={ttl_secs}")
+}

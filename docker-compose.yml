@@ -3,8 +3,8 @@ services:
     image: ghcr.io/songxwn/selkies-cloud:latest
     container_name: selkies-cloud
     restart: unless-stopped
-    # Host networking is recommended: the control plane must reach container IPs
-    # and expose per-desktop TLS proxy ports (20000-40000) directly.
+    # Host networking is recommended: the control plane must reach container IPs.
+    # All desktops are served by the single :8443 web gateway (/d/<instance>/).
     network_mode: host
     environment:
       SC_DATA_DIR: /data

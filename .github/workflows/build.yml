@@ -144,10 +144,14 @@ jobs:
             exit 1
           fi
           PORT=$(echo "$URL" | sed -E 's#https://127.0.0.1:([0-9]+)/.*#\1#')
-          COOKIE=$(awk '$6=="sc_desktop"{print $7}' desktop-cookies.txt)
+          DPATH=$(echo "$URL" | sed -E 's#https://127.0.0.1:[0-9]+([^?]*).*#\1#')
+          COOKIE_NAME="sc_d_$IID"
+          COOKIE=$(awk -v n="$COOKIE_NAME" '$6==n {print $7}' desktop-cookies.txt)
           test -n "$PORT"
+          test -n "$DPATH"
           test -n "$COOKIE"
           docker run --rm --network host -e "PORT=$PORT" -e "COOKIE=$COOKIE" \
+            -e "INSTANCE=$IID" -e "WS_PATH=${DPATH}ws" \
             selkies-cloud-smoke:latest python3 /smoke.py client
           curl -fsSk -b cookies.txt -X POST "https://127.0.0.1:18443/api/instances/$IID/stop" | jq -e '.status == "stopped"'
           curl -fsSk -b cookies.txt -X DELETE "https://127.0.0.1:18443/api/instances/$IID" | jq -e '.ok == true'
@@ -387,8 +391,12 @@ jobs:
             exit 1
           fi
           PORT=$(echo "$URL" | sed -E 's#https://127.0.0.1:([0-9]+)/.*#\1#')
-          COOKIE=$(awk '$6=="sc_desktop"{print $7}' rke2-desktop-cookies.txt)
+          DPATH=$(echo "$URL" | sed -E 's#https://127.0.0.1:[0-9]+([^?]*).*#\1#')
+          COOKIE_NAME="sc_d_$IID"
+          COOKIE=$(awk -v n="$COOKIE_NAME" '$6==n {print $7}' rke2-desktop-cookies.txt)
+          test -n "$COOKIE"
           docker run --rm --network host -e "PORT=$PORT" -e "COOKIE=$COOKIE" \
+            -e "INSTANCE=$IID" -e "WS_PATH=${DPATH}ws" \
             selkies-cloud-smoke:latest python3 /smoke.py client
           echo "checking DNS is allowed inside the isolated pod"
           kubectl -n selkies-smoke exec "$POD" -- python3 -c \

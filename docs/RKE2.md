@@ -10,8 +10,8 @@
 
 `deploy/rke2-control-plane.yaml` runs `selkies-cloud` as a single-replica Deployment with `hostNetwork: true`. Host networking is deliberate:
 
-- the control plane must bind desktop proxy ports (20000-40000) on the node;
-- `kubectl port-forward` binds loopback ports that the proxy then reaches.
+- the control plane binds the single web gateway port (8443);
+- `kubectl port-forward` binds internal loopback ports that the gateway reaches.
 
 Build/publish the image first:
 
@@ -33,12 +33,12 @@ Open `https://<node-ip>:8443`.
 ### Security notes
 
 - The control plane is cluster-admin-ish for pods/PVCs/NetworkPolicies in its namespace. Treat it as infrastructure.
-- `hostNetwork` exposes 8443 and 20000-40000 on that node. Firewall them to your users.
+- `hostNetwork` exposes only 8443 on that node. Firewall it to your users.
 - The pod does not need a Docker socket when using the RKE2 provider.
 
 ## Network isolation semantics
 
-Each instance gets a NetworkPolicy named after the Pod:
+- Each instance gets a NetworkPolicy named after the Pod:
 
 ```yaml
 policyTypes: ["Ingress", "Egress"]

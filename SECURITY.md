@@ -30,7 +30,7 @@ Treat the server and its data directory as sensitive infrastructure.
 1. Set a strong `SC_ADMIN_PASSWORD`; the default is `admin`.
 2. Replace the self-signed certificate with a real one:
    `SC_TLS_CERT=/data/tls/fullchain.pem`, `SC_TLS_KEY=/data/tls/privkey.pem`.
-3. Firewall the UI (8443) and desktop proxy range (20000-40000) to your users.
+3. Firewall only the control plane port (8443) to your users; the per-desktop paths share it.
 4. Keep the SQLite data directory mode `0700` and owned by the service account.
 5. Put LDAP over `ldaps://` or StartTLS; do not enable `ldap_insecure` in production.
 6. For ACME, keep port 80 reachable and `acme_staging=false` only after testing; never enable `acme_insecure` against public Let's Encrypt.

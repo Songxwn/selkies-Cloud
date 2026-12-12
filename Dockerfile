@@ -29,8 +29,6 @@ RUN mkdir -p /var/lib/selkies-cloud
 VOLUME ["/var/lib/selkies-cloud"]
 
 EXPOSE 8443
-# Desktop TLS proxy ports (host networking is recommended, so this is informational).
-EXPOSE 20000-40000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD curl -fsSk -o /dev/null "https://127.0.0.1:${SC_PORT}/api/health" || exit 1
