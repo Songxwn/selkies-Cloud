@@ -248,7 +248,7 @@ jobs:
           docker run -d --name smoke-pebble -p 14000:14000 \
             -e PEBBLE_VA_ALWAYS_VALID=1 \
             -e PEBBLE_VA_NOSLEEP=1 \
-            letsencrypt/pebble:latest
+            ghcr.io/letsencrypt/pebble:latest
           for i in $(seq 1 60); do
             if curl -fsSk -o /dev/null https://127.0.0.1:14000/dir; then break; fi
             sleep 1
