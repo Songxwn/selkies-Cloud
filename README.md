@@ -17,8 +17,9 @@ GitHub Actions 每次提交都会执行：
 - 创建 Docker 容器、资源限制、卷、代理端口、桌面 HTTPS 票据、HTTP 与 WebSocket 转发、停止与删除清理；
 - Docker `internal` 隔离网络 + `socat` 网关仍可连接桌面；
 - 启动 OpenLDAP，执行测试连接、用户/组同步、LDAP 登录、管理员组映射；
+- 启动 Pebble ACME 测试 CA，验证自动签发证书、动态 TLS 配置切换；
 - 启动 k3s（RKE2 同源），创建 Pod/PVC/NetworkPolicy，验证 `kubectl port-forward`、代理、DNS 放行与直接出网被拒绝；
-- 客户端在 Linux x86_64/aarch64、Windows x86_64、macOS x86_64/aarch64 编译并打包。
+- 客户端在 Linux x86_64/aarch64、Windows x86_64、macOS x86_64/aarch64、Android arm64/x86_64 编译并打包。
 
 ## 功能
 
