@@ -175,7 +175,8 @@ pub fn clear_session_cookie() -> String {
 }
 
 pub fn desktop_cookie(token: &str, ttl_secs: u64) -> String {
-    format!(
-        "sc_desktop={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={ttl_secs}; Secure"
-    )
+    // The desktop proxy is only ever served over TLS, but the NSH client
+    // terminates the connection locally and loads it over http://127.0.0.1.
+    // A Secure cookie would not be stored/sent by that local WebView.
+    format!("sc_desktop={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={ttl_secs}")
 }
