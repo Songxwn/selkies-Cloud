@@ -35,10 +35,10 @@ Treat the server and its data directory as sensitive infrastructure.
 5. Put LDAP over `ldaps://` or StartTLS; do not enable `ldap_insecure` in production.
 6. For ACME, keep port 80 reachable and `acme_staging=false` only after testing; never enable `acme_insecure` against public Let's Encrypt.
 7. For RKE2, use `isolated` or `allowlist` network modes and a default-deny CNI policy.
-7. Do not expose the Docker socket to untrusted containers.
-8. Rotate `SC_JWT_SECRET` if it may have leaked; this invalidates all sessions.
-9. Back up `selkies-cloud.db` and the TLS private key.
-10. Review audit logs for unexpected `settings.update`, `user.create`, and `instance.*`.
+8. Do not expose the Docker socket to untrusted containers.
+9. Rotate `SC_JWT_SECRET` if it may have leaked; this invalidates all sessions.
+10. Back up `selkies-cloud.db` and the TLS private key.
+11. Review audit logs for unexpected `settings.update`, `user.create`, and `instance.*`.
 
 ## Known limitations
 
