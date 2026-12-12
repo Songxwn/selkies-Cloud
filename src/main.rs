@@ -64,7 +64,7 @@ async fn main() -> anyhow::Result<()> {
         }
     };
 
-    let tls_config = tls::load_config(&cfg).await?;
+    let tls_config = tls::load_config(&cfg, &db).await?;
     let providers = Arc::new(provider::Providers::new(cfg.clone(), db.clone()));
     let proxies = Arc::new(proxy::ProxyManager::new());
     let activity = Arc::new(state::ActivityTracker::default());
@@ -251,6 +251,26 @@ fn seed_settings(cfg: &Config, db: &Db) -> anyhow::Result<()> {
         ("ldap_email_attr", "mail".to_string()),
         ("ldap_admin_group", "Domain Admins".to_string()),
         ("ldap_sync_interval_min", "30".to_string()),
+        (
+            "acme_enabled",
+            std::env::var("SC_ACME_ENABLED").unwrap_or_else(|_| "false".into()),
+        ),
+        (
+            "acme_domains",
+            std::env::var("SC_ACME_DOMAINS").unwrap_or_default(),
+        ),
+        (
+            "acme_email",
+            std::env::var("SC_ACME_EMAIL").unwrap_or_default(),
+        ),
+        (
+            "acme_staging",
+            std::env::var("SC_ACME_STAGING").unwrap_or_else(|_| "true".into()),
+        ),
+        (
+            "acme_http_port",
+            std::env::var("SC_ACME_HTTP_PORT").unwrap_or_else(|_| "80".into()),
+        ),
     ];
     for (k, v) in defaults {
         db.seed_setting(k, &v)?;

@@ -34,6 +34,7 @@ r2d2_sqlite = "0.25"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
 rusqlite = { version = "0.32", features = ["bundled", "chrono"] }
 rustls = { version = "0.23", features = ["ring"] }
+rustls-acme = { version = "0.15", default-features = false, features = ["ring", "tokio", "axum", "tls12", "webpki-roots"] }
 rustls-pemfile = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

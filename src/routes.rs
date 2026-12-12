@@ -548,6 +548,11 @@ async fn admin_update_settings(
         "ldap_email_attr",
         "ldap_admin_group",
         "ldap_sync_interval_min",
+        "acme_enabled",
+        "acme_domains",
+        "acme_email",
+        "acme_staging",
+        "acme_http_port",
     ];
     for (key, value) in input {
         if !allowed.contains(&key.as_str()) {

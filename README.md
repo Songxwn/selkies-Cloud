@@ -25,7 +25,7 @@ GitHub Actions 每次提交都会执行：
 | 能力 | 实现 |
 | --- | --- |
 | 容器桌面 | 基于 Selkies 官方桌面镜像，WebSocket 传输，单端口 8080 |
-| 默认 HTTPS | 首次启动自动生成自签证书（`rcgen`），可替换为正式证书 |
+| 默认 HTTPS | 首次启动自动生成自签证书（`rcgen`），可替换为正式证书；支持 Let's Encrypt ACME 自动申请/续期 |
 | 登录认证 | 本地账号 + AD/LDAP 绑定登录，JWT + HttpOnly Cookie |
 | 用户/组同步 | 定时/手动同步 LDAP 用户、组、`memberOf`/`member`/`memberUid` |
 | 实例权限 | 实例仅所有者与管理员可见；模板可选用户组 ACL |
@@ -111,6 +111,36 @@ environment:
 
 RKE2 需要可用的默认 StorageClass 来创建 10-20 GiB 的 `/home/ubuntu` PVC；也可在系统设置中填写 `kube_storage_class`。
 
+## 自动 HTTPS 证书（Let's Encrypt）
+
+控制面支持 ACME HTTP-01 自动申请与续期，失败时自动回退到自签证书。
+
+前置条件：
+
+- 域名 A/AAAA 记录解析到服务器；
+- 公网或内网 ACME 服务能访问服务器的 **80/TCP**（`SC_ACME_HTTP_PORT`，默认 80）；
+- 若 80 已被反向代理占用，将 `/.well-known/acme-challenge/` 转发到控制面，或临时停用占用 80 的服务。
+
+后台「系统设置 → 自动 HTTPS 证书」或环境变量启用：
+
+```bash
+SC_ACME_ENABLED=true
+SC_ACME_DOMAINS=cloud.example.com
+SC_ACME_EMAIL=admin@example.com
+SC_ACME_STAGING=false   # 正式证书；测试时保持 true
+SC_ACME_HTTP_PORT=80
+```
+
+保存后重启容器。首次签发通常需要数秒到一分钟；证书缓存在 `$SC_DATA_DIR/acme`，之后自动续期。控制面 8443 和所有桌面代理端口共用同一张证书。
+
+优先级：
+
+1. `SC_TLS_CERT` / `SC_TLS_KEY` 手工证书；
+2. 启用 ACME 且签发成功；
+3. 自签证书。
+
+> 只申请域名证书；如果用户用 IP 访问，浏览器仍会警告。启用 ACME 后请通过域名访问控制面和桌面端口。
+
 ## 配置
 
 所有配置都可通过环境变量初始化，之后可在管理后台修改并存入 SQLite。
@@ -125,6 +155,11 @@ RKE2 需要可用的默认 StorageClass 来创建 10-20 GiB 的 `/home/ubuntu` P
 | `SC_JWT_SECRET` | 自动生成 | JWT 密钥，留空则持久化到数据库 |
 | `SC_TLS_CERT` / `SC_TLS_KEY` | 自动生成 | 正式证书路径；不填则生成自签证书 |
 | `SC_TLS_SANS` | 主机名/localhost/127.0.0.1 | 自签证书额外 SAN，逗号分隔 |
+| `SC_ACME_ENABLED` | `false` | 启用 Let's Encrypt 自动证书 |
+| `SC_ACME_DOMAINS` | 空 | 证书域名，逗号分隔；留空使用 `SC_PUBLIC_HOST` |
+| `SC_ACME_EMAIL` | 空 | ACME 联系邮箱 |
+| `SC_ACME_STAGING` | `true` | 使用 Let's Encrypt Staging；正式部署设为 `false` |
+| `SC_ACME_HTTP_PORT` | `80` | HTTP-01 challenge 监听端口 |
 | `SC_DEFAULT_PROVIDER` | `docker` | `docker` / `kubernetes` |
 | `SC_DOCKER_BIN` | `docker` | Docker CLI |
 | `SC_DOCKER_STORAGE_OPT` | `false` | 是否启用 `--storage-opt size=NG`（要求 overlay2 + XFS pquota） |

@@ -471,19 +471,20 @@ impl Providers {
             .await;
         let exists = exists.map(|o| o.status.success()).unwrap_or(false);
         if !exists {
-            return Err(anyhow!(
-                "container no longer exists; delete and recreate the desktop"
-            ));
+            tracing::warn!(instance = %rec.id, container = %id, "container missing; recreating");
+            return self.docker_create(rec, spec, host_port).await;
         }
         let start = Command::new(self.docker_bin())
             .args(["start", &id])
             .output()
             .await?;
         if !start.status.success() {
-            return Err(anyhow!(
-                "docker start failed: {}",
-                String::from_utf8_lossy(&start.stderr).trim()
-            ));
+            let stderr = String::from_utf8_lossy(&start.stderr);
+            if stderr.contains("No such container") {
+                tracing::warn!(instance = %rec.id, "container disappeared during start; recreating");
+                return self.docker_create(rec, spec, host_port).await;
+            }
+            return Err(anyhow!("docker start failed: {}", stderr.trim()));
         }
         let ip = self.docker_wait_ip(&id).await?;
         let upstream = self.docker_upstream(rec, spec, &ip).await?;
@@ -502,16 +503,28 @@ impl Providers {
         host_port: u16,
     ) -> anyhow::Result<RuntimeInfo> {
         let id = rec.container_id.clone().unwrap_or(rec.container_name.clone());
+        let exists = Command::new(self.docker_bin())
+            .args(["inspect", "-f", "{{.Id}}", &id])
+            .output()
+            .await
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        if !exists {
+            tracing::warn!(instance = %rec.id, container = %id, "container missing; recreating instead of restarting");
+            return self.docker_create(rec, spec, host_port).await;
+        }
         self.docker_remove_gateway(rec).await;
         let out = Command::new(self.docker_bin())
             .args(["restart", "-t", "15", &id])
             .output()
             .await?;
         if !out.status.success() {
-            return Err(anyhow!(
-                "docker restart failed: {}",
-                String::from_utf8_lossy(&out.stderr).trim()
-            ));
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            if stderr.contains("No such container") {
+                tracing::warn!(instance = %rec.id, "container disappeared during restart; recreating");
+                return self.docker_create(rec, spec, host_port).await;
+            }
+            return Err(anyhow!("docker restart failed: {}", stderr.trim()));
         }
         let ip = self.docker_wait_ip(&id).await?;
         let upstream = self.docker_upstream(rec, spec, &ip).await?;
@@ -680,6 +693,12 @@ impl Providers {
             .args(["rm", "-f", &id])
             .output()
             .await;
+        if id != rec.container_name {
+            let _ = Command::new(self.docker_bin())
+                .args(["rm", "-f", &rec.container_name])
+                .output()
+                .await;
+        }
         let _ = Command::new(self.docker_bin())
             .args(["volume", "rm", "-f", &format!("sc-{}-home", rec.id)])
             .output()

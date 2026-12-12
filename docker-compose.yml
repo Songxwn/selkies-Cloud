@@ -14,6 +14,12 @@ services:
       SC_ADMIN_USER: ${SC_ADMIN_USER:-admin}
       SC_ADMIN_PASSWORD: ${SC_ADMIN_PASSWORD:-admin}
       SC_DEFAULT_PROVIDER: ${SC_DEFAULT_PROVIDER:-docker}
+      # Automatic Let's Encrypt certificate (HTTP-01 on port 80).
+      SC_ACME_ENABLED: ${SC_ACME_ENABLED:-false}
+      SC_ACME_DOMAINS: ${SC_ACME_DOMAINS:-}
+      SC_ACME_EMAIL: ${SC_ACME_EMAIL:-}
+      SC_ACME_STAGING: ${SC_ACME_STAGING:-true}
+      SC_ACME_HTTP_PORT: ${SC_ACME_HTTP_PORT:-80}
       # RKE2: point at the host kubeconfig (mount it below).
       # SC_KUBECONFIG: /etc/rancher/rke2/rke2.yaml
       RUST_LOG: selkies_cloud=info
